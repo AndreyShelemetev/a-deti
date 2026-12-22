@@ -14,6 +14,10 @@ snapshots
 var
 *.sql
 *.sql.gz
+atour-live-export-*.tar.gz
+a-deti-full*.tar.gz
+__pycache__
+*.pyc
 *.bundle
 db.php
 config.php

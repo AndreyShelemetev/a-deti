@@ -10,7 +10,9 @@
   "prepared_at": "2026-12-22T11:25:01.407277+00:00",
   "database_exported": false,
   "live_worktree_exported": false,
-  "full_snapshot_status": "blocked_by_source_server_disk_space",
+  "full_snapshot_status": "browser_export_prepared_awaiting_deployment_and_site_login",
+  "browser_export_source_commit": "73c56d409c4d0c80b43a1d3002fee1706128265b",
+  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/749",
   "export_blocker": {
     "authenticated_access_verified": true,
     "source_free_gb_reported": 1.19,

@@ -120,6 +120,21 @@ EXPECTED_HEX=$(query 'echo db()->query("SELECT HEX(data) FROM media WHERE name=\
 ACTUAL_HEX=$(od -An -v -tx1 "$TEMP_DIR/media.bin" | tr -d ' \n' | tr '[:lower:]' '[:upper:]')
 assert_eq "$ACTUAL_HEX" "$EXPECTED_HEX"
 
+printf 'Checking authenticated streaming capture without source staging\n'
+curl --fail --silent --show-error --cookie "$TEMP_DIR/cookies" --output "$TEMP_DIR/export-page" "$BASE_URL/site-admin?tab=tools"
+EXPORT_CSRF=$(python3 - "$TEMP_DIR/export-page" <<'PY'
+import re,sys
+text=open(sys.argv[1]).read()
+assert 'Скачать полную копию сайта' in text
+print(re.search(r'name="csrf" value="([a-f0-9]+)"',text).group(1))
+PY
+)
+CODE=$(curl --silent --show-error --cookie "$TEMP_DIR/cookies" --data-urlencode action=full_export --data-urlencode csrf=forged --output "$TEMP_DIR/export-refused" --write-out '%{http_code}' "$BASE_URL/site-admin?tab=tools")
+assert_eq "$CODE" 400
+curl --fail --silent --show-error --cookie "$TEMP_DIR/cookies" --data-urlencode action=full_export --data-urlencode "csrf=$EXPORT_CSRF" --output "$TEMP_DIR/capture.tar.gz" "$BASE_URL/site-admin?tab=tools"
+python3 ops/capture-assemble.py "$TEMP_DIR/capture.tar.gz" "$TEMP_DIR/full-snapshot.tar.gz" > "$TEMP_DIR/capture-validation.json"
+assert_eq "$(snapshot)" "$BEFORE" 'Streaming export must not mutate source data'
+
 printf 'Checking reverse proxy configuration, readiness and public forwarding\n'
 compose --profile https run --rm --no-deps -T proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 compose --profile https up -d --no-deps --wait proxy
