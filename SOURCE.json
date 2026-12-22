@@ -10,7 +10,14 @@
   "prepared_at": "2026-12-22T11:25:01.407277+00:00",
   "database_exported": false,
   "live_worktree_exported": false,
-  "full_snapshot_status": "awaiting_authenticated_live_export",
+  "full_snapshot_status": "blocked_by_source_server_disk_space",
+  "export_blocker": {
+    "authenticated_access_verified": true,
+    "source_free_gb_reported": 1.19,
+    "source_required_gb_reported": 2.13,
+    "latest_available_backup": "2026-11-25.tar.gz",
+    "latest_available_backup_is_current": false
+  },
   "standalone_schema_version": 10,
   "standalone_adaptations": [
     "Explicit CLI database initialization; no content migrations or automatic repair/seed on GET.",

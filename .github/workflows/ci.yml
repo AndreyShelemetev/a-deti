@@ -39,7 +39,8 @@ jobs:
         run: |
           python3 ops/snapshot-validate.py --self-test
           docker run --rm --entrypoint php a-deti:local ops/snapshot-volumes.php --self-test
-          docker run --rm --entrypoint php a-deti:local tests/standalone-seo.php
+          # This isolated test supplies a read-only SQLite db() and loads bootstrap itself.
+          docker run --rm --entrypoint php a-deti:local -d auto_prepend_file= tests/standalone-seo.php
       - name: Проверка развёртывания и переноса базы
         run: bash tests/deployment.sh
       - name: Проверка зашифрованного SQL и приватных вложений
