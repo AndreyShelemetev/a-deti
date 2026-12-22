@@ -14,7 +14,12 @@ COPY . /var/www/html/
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/php.ini /usr/local/etc/php/conf.d/site.ini
 COPY docker/entrypoint.sh /usr/local/bin/atour-entrypoint
-RUN mkdir -p /var/lib/php/sessions && chown www-data:www-data /var/lib/php/sessions
+RUN mkdir -p /var/lib/php/sessions /var/www/html/var/lead-files \
+    && chown www-data:www-data /var/lib/php/sessions /var/www/html/var/lead-files \
+    && chmod 0700 /var/www/html/var/lead-files
+# Distinguish files bundled in this image from data belonging to an existing volume.
+RUN php -r '$r="/var/www/html/uploads"; $m=[]; if(is_dir($r)) foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($r,FilesystemIterator::SKIP_DOTS)) as $f) { if($f->isLink()) {fwrite(STDERR,"Bundled uploads must not contain links\n"); exit(1);} if($f->isFile()) $m[substr($f->getPathname(),strlen($r)+1)]=hash_file("sha256",$f->getPathname()); } ksort($m); file_put_contents("/usr/local/share/atour-upload-baseline.json",json_encode($m,JSON_THROW_ON_ERROR));' \
+    && chmod 0444 /usr/local/share/atour-upload-baseline.json
 
 ENV AT_STANDALONE=1 BUILD=$BUILD
 EXPOSE 80

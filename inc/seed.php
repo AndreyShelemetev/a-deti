@@ -43,12 +43,36 @@ function at_seed_dt(?string $iso, bool $dateOnly = false): ?string
     return date($dateOnly ? 'Y-m-d' : 'Y-m-d H:i:s', $ts);
 }
 
+/** Resolve the renamed parent by identity before the slug-based seed upsert. */
+function at_seed_tour_existing(PDO $pdo, array $tour): ?array
+{
+    $slug = (string) ($tour['slug'] ?? '');
+    if (in_array($slug, ['vdts-orlyenok', 'vdts-orlyenok-leto-2026-god'], true)) {
+        $find = $pdo->prepare("SELECT * FROM tours WHERE slug IN ('vdts-orlyenok','vdts-orlyenok-leto-2026-god') OR legacy_id=? ORDER BY id");
+        $find->execute([(int) ($tour['legacyId'] ?? 213)]);
+        $rows = $find->fetchAll(PDO::FETCH_ASSOC);
+        if (count($rows) > 1) throw new RuntimeException('Неоднозначное сопоставление Орлёнка: сохранённые туры не изменены.');
+        return $rows[0] ?? null;
+    }
+    $find = $pdo->prepare('SELECT * FROM tours WHERE slug=?'); $find->execute([$slug]);
+    return $find->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+
+function at_seed_group_protected(PDO $pdo, int $id): bool
+{
+    $setting = $pdo->prepare('SELECT v FROM atour_settings WHERE k=?'); $setting->execute(['tour.group.' . $id]);
+    return $setting->fetchColumn() === '1';
+}
+
 /** @param array<string,mixed> $seed */
 function at_seed_apply(PDO $pdo, array $seed): array
 {
+    // Deployed data/seed.json can predate the canonical URL migration.
+    require_once __DIR__ . '/subcamps.php';
+    foreach ((array) ($seed['tours'] ?? []) as $tour) if (in_array((string) ($tour['slug'] ?? ''), ['vdts-orlyenok', 'vdts-orlyenok-leto-2026-god'], true)) at_seed_tour_existing($pdo, $tour);
     $n = ['regions' => 0, 'tags' => 0, 'tours' => 0, 'catalog_pages' => 0, 'posts' => 0, 'pages' => 0,
           'slides' => 0, 'features' => 0, 'partners' => 0, 'review_platforms' => 0, 'reviews' => 0,
-          'settings' => 0, 'redirects' => 0];
+          'settings' => 0, 'redirects' => 0, 'protected_groups' => 0];
 
     // Регионы и характеристики.
     $st = $pdo->prepare('INSERT INTO regions (slug, name, is_foreign, sort_order) VALUES (?, ?, ?, ?)
@@ -89,6 +113,15 @@ function at_seed_apply(PDO $pdo, array $seed): array
     $docSt   = $pdo->prepare('INSERT INTO tour_documents (tour_id, label, url, sort_order) VALUES (?, ?, ?, ?)');
     foreach ((array) ($seed['tours'] ?? []) as $t) {
         $slug = (string) $t['slug'];
+        $existing = at_seed_tour_existing($pdo, $t);
+        if ($existing && at_seed_group_protected($pdo, (int) $existing['id'])) {
+            $n['protected_groups']++;
+            continue; // The owner edits this parent and its shift IDs through the nested camp editor.
+        }
+        if (in_array($slug, ['vdts-orlyenok', 'vdts-orlyenok-leto-2026-god'], true)) {
+            $slug = 'vdts-orlyenok';
+            if ($existing && $existing['slug'] !== $slug) $pdo->prepare('UPDATE tours SET slug=? WHERE id=?')->execute([$slug, (int) $existing['id']]);
+        }
         $tagSlugs = (array) ($t['tagSlugs'] ?? []);
         $sections = (array) ($t['sections'] ?? []);
         $labels = array_map(static fn($s) => (string) ($tagLabels[$s] ?? $s), $tagSlugs);
@@ -181,7 +214,7 @@ function at_seed_apply(PDO $pdo, array $seed): array
         $pdo->exec('DELETE FROM slides');
         $st = $pdo->prepare('INSERT INTO slides (placement, image, href, title, subtitle, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)');
         foreach ((array) $seed['slides'] as $s) {
-            $st->execute([(string) ($s['placement'] ?? 'HERO'), (string) $s['image'], $s['href'] ?? null, $s['title'] ?? null, $s['subtitle'] ?? null, (int) ($s['sortOrder'] ?? 0)]);
+            $st->execute([(string) ($s['placement'] ?? 'HERO'), (string) $s['image'], isset($s['href']) ? at_orlyonok_short_links((string) $s['href']) : null, $s['title'] ?? null, $s['subtitle'] ?? null, (int) ($s['sortOrder'] ?? 0)]);
             $n['slides']++;
         }
     }
@@ -232,8 +265,12 @@ function at_seed_apply(PDO $pdo, array $seed): array
     // Редиректы со старых адресов.
     $st = $pdo->prepare('INSERT INTO redirects (from_path, to_path, status_code) VALUES (?, ?, 301) ON DUPLICATE KEY UPDATE to_path = VALUES(to_path)');
     foreach ((array) ($seed['redirects'] ?? []) as $r) {
-        $st->execute([(string) $r['from'], (string) $r['to']]);
+        $from = (string) $r['from'];
+        $canonicalFrom = at_orlyonok_short_links($from);
+        $to = $canonicalFrom !== $from ? $canonicalFrom : at_orlyonok_short_links((string) $r['to']);
+        $st->execute([$from, $to]);
         $n['redirects']++;
     }
+    at_orlyonok_rewrite_references($pdo);
     return $n;
 }

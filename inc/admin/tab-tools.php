@@ -28,6 +28,7 @@ function adm_tab_tools(): string
             $result = at_source_refresh_apply(db(), at_source_refresh_manifest($sourceFile), (string) ($_POST['manifest_hash'] ?? ''));
             $message = !empty($result['already']) ? 'Этот снимок уже применён. Повторное обновление не требуется.'
                 : 'Туры обновлены: ' . $result['updated'] . ', добавлены: ' . $result['added'] . '. Предыдущий контент сохранён в резервной копии.';
+            if (!empty($result['protected_groups'])) $message .= ' Групповые туры сохранены без изменений: ' . count($result['protected_groups']) . '. Редактируйте их во вложенных лагерях.';
             adm_redirect('tools', ['ok' => 1, 'msg' => $message]);
         } catch (Throwable $error) {
             adm_redirect('tools', ['err' => 'Контент не обновлён: ' . $error->getMessage()]);
@@ -37,7 +38,7 @@ function adm_tab_tools(): string
         require_once ATOUR_ROOT . '/inc/seed.php';
         try {
             $n = at_seed_run(db(), ATOUR_ROOT . '/data/seed.json', true);
-            adm_redirect('tools', ['ok' => 1, 'msg' => 'Контент загружен заново: туров ' . ($n['tours'] ?? 0) . ', записей ' . ($n['posts'] ?? 0) . ', страниц ' . ($n['pages'] ?? 0) . '.']);
+            adm_redirect('tools', ['ok' => 1, 'msg' => 'Контент загружен заново: туров ' . ($n['tours'] ?? 0) . ', записей ' . ($n['posts'] ?? 0) . ', страниц ' . ($n['pages'] ?? 0) . '. Групповых туров сохранено без изменений: ' . ($n['protected_groups'] ?? 0) . '.']);
         } catch (\Throwable $e) {
             adm_redirect('tools', ['err' => 'Не удалось загрузить: ' . $e->getMessage()]);
         }
@@ -86,6 +87,11 @@ function adm_source_refresh_card(string $file): string
             . ($date ? ' от ' . date('d.m.Y', $date) : '') . '. Тексты, фотографии, смены, трансфер и документы будут заменены данными источника. Оформление страниц сохранится.</p>'
             . '<div class="grid3"><div><strong>' . $plan['existing'] . '</strong><p>туров обновится</p></div><div><strong>' . $plan['new'] . '</strong><p>новых туров добавится</p></div><div><strong>' . $plan['untouched'] . '</strong><p>остальных туров сохранятся</p></div></div>'
             . '<p>Обновление применяется на ' . $targetLabel . ' сайте. Перед записью сохраняется резервная копия туров. Главная, шапка и меню, настройки, отзывы и заявки останутся без изменений.</p>';
+        if ($plan['protected_groups']) {
+            $h .= '<div class="alert ok"><strong>Групповые туры сохранены без изменений: ' . count($plan['protected_groups']) . '.</strong> Их тексты, фотографии, смены и вложенные лагеря редактируются отдельно.<ul>';
+            foreach ($plan['protected_groups'] as $group) $h .= '<li>' . adm_e($group['title']) . '</li>';
+            $h .= '</ul></div>';
+        }
         if ($plan['redirects']) $h .= '<p>Для ' . count($plan['redirects']) . ' страниц с изменившимися адресами источника сохранятся ваши привычные ссылки. Новые адреса будут вести на соответствующие страницы.</p>';
         if ($previous !== null) {
             $h .= '<div class="alert ok">Этот снимок уже применён. Последующие правки в админке сохранены.</div>';

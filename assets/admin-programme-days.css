@@ -1,0 +1,38 @@
+/* Scoped programme controls share the existing A-tur administration palette. */
+.programme-days-editor{margin:0 0 18px;min-width:0}
+.programme-days-editor [hidden]{display:none!important}
+[data-programme-days-scope] [data-programme-days-normal][hidden]{display:none!important}
+.programme-days-mode{display:flex;flex-wrap:wrap;gap:10px;border:0;padding:0;margin:0}
+.programme-days-mode legend{font-weight:650;font-size:14px;color:var(--adm-ink,#252525);margin-bottom:8px}
+.programme-days-mode label{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:10px 14px;border:1px solid var(--adm-line,#e3e6ef);border-radius:12px;background:var(--adm-surface,#fff);cursor:pointer}
+.programme-days-mode label:has(input:checked){color:var(--adm-brand-hover,#5b40f5);border-color:#b9aaff;background:var(--adm-soft,#f1eeff)}
+.programme-days-mode-hint,.programme-days-help{font-size:13px;line-height:1.55;color:var(--adm-muted,#6f6f78);margin:10px 0 16px}
+.programme-days-list{display:grid;gap:18px}
+.programme-day-editor{border:1px solid var(--adm-line,#e3e6ef);border-radius:18px;padding:18px;background:var(--adm-surface,#fff);min-width:0}
+.programme-day-editor__head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.programme-day-editor__head h3{margin:0;font-size:16px;font-weight:650}
+.programme-day-editor__actions{display:flex;flex-wrap:wrap;gap:7px}
+.programme-day-editor__actions .programme-day-remove{color:#b72c45;border-color:#efcbd2}
+.programme-day-editor>label{display:block;margin:12px 0}
+.programme-day-editor input[type=text],.programme-day-editor textarea{display:block;width:100%;box-sizing:border-box}
+.programme-day-editor textarea{min-height:110px}
+.programme-day-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px;align-items:start}
+.programme-day-photo{min-width:0;border:1px solid var(--adm-line,#e3e6ef);border-radius:14px;padding:12px;background:#fafaff}
+.programme-day-photo>label{display:block;margin:0 0 10px;font-size:12px}
+.programme-day-photo>label>span{display:block;margin-bottom:6px;min-height:20px}
+.programme-day-photo__preview{display:flex;align-items:center;justify-content:center;min-height:130px;border-radius:10px;overflow:hidden;background:#eceef7;text-align:center}
+.programme-day-photo__preview img{display:block;max-width:100%;width:100%;height:150px;object-fit:contain}
+.programme-day-photo__preview>span{padding:16px;font-size:12px;line-height:1.5;color:var(--adm-muted,#6f6f78);overflow-wrap:anywhere}
+.programme-day-photo__actions{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.programme-day-upload{position:relative;display:flex;align-items:center;justify-content:center;min-height:40px;margin:0;padding:8px 10px;border:1px dashed #c9bdf2;border-radius:10px;background:var(--adm-soft,#f1eeff);color:var(--adm-brand-hover,#5b40f5);text-align:center;cursor:pointer;box-sizing:border-box;overflow:hidden}
+.programme-day-upload input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;min-width:0}
+.programme-day-upload:focus-within{outline:3px solid #b7aaff;outline-offset:3px}
+.programme-day-photo[aria-busy=true]{opacity:.75}
+.programme-day-photo__actions .btn{width:100%;min-height:40px}
+.programme-days-footer{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:16px}
+.programme-days-footer>span{font-size:13px;color:var(--adm-muted,#6f6f78)}
+.programme-days-status{padding:11px 14px;margin:14px 0 0;border-radius:10px;background:#ecf7f0;color:#23613f;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.programme-days-status.is-error{background:#fff0ee;color:#aa2e20}
+.programme-days-empty{border:1px dashed var(--adm-line,#e3e6ef);border-radius:12px;padding:18px;color:var(--adm-muted,#6f6f78);font-size:13px}
+@media(max-width:1050px){.programme-day-photos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.programme-days-mode{display:grid;grid-template-columns:1fr}.programme-day-editor{padding:14px}.programme-day-photos{grid-template-columns:1fr}.programme-day-editor__head{align-items:flex-start}.programme-day-editor__actions{width:100%}.programme-day-editor__actions .btn{flex:1;min-height:40px}.programme-days-footer>.btn{width:100%}.programme-day-photo__preview img{height:180px}}

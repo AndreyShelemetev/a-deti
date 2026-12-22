@@ -30,7 +30,8 @@ at_page_start(['key' => 'home', 'title' => at_year($s['home.seoTitle'] ?? '') ?:
 $slides = array_merge($blocks['slides'], $blocks['promo']);
 usort($slides, static fn(array $a, array $b): int => [(int) $a['sort_order'], (int) $a['id']] <=> [(int) $b['sort_order'], (int) $b['id']]);
 ?>
-<section data-sg-block="home-intro" data-sg-name="Первый экран" class="home-intro container" aria-labelledby="home-intro-title">
+<section data-sg-block="home-intro" data-sg-name="Первый экран" class="home-intro" aria-labelledby="home-intro-title">
+  <div class="home-intro__inner container">
   <div class="home-intro__copy">
     <?php if ($introBadge !== ''): ?><a class="home-intro__badge" href="<?= at_e($registryUrl) ?>" target="_blank" rel="noopener noreferrer"><?= at_icon('shield-check', 'ico') ?><?= at_e($introBadge) ?></a><?php endif; ?>
     <h1 class="h1 home-intro__title" id="home-intro-title"><?= at_h1('home', $s['home.h1'] ?? 'Туроператор по детскому отдыху А-тур') ?></h1>
@@ -43,6 +44,7 @@ usort($slides, static fn(array $a, array $b): int => [(int) $a['sort_order'], (i
     <?php if (is_array($introStats) && $introStats): ?><dl class="home-intro__stats"><?php foreach (array_slice($introStats, 0, 3) as $stat): if (!is_array($stat) || !isset($stat['value'], $stat['label']) || !is_scalar($stat['value']) || !is_scalar($stat['label'])) { continue; } ?><div><dt><?= at_e((string) $stat['value']) ?></dt><dd><?= at_e((string) $stat['label']) ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
   </div>
   <div class="home-intro__brand"><?= at_img($introLogo, at_design_name(), 'home-intro__logo', ['width' => 440, 'height' => 304, 'loading' => 'eager', 'fetchpriority' => 'high']) ?></div>
+  </div>
 </section>
 <?php if ($slides): ?>
 <section data-sg-block="home-promo" data-sg-name="Рекламные баннеры" class="banner container" aria-label="Акции и направления" data-design-banner>

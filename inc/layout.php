@@ -153,11 +153,16 @@ function at_page_start(array $o = []): void
     $title = (string) ($o['title'] ?? ATOUR_SITE_NAME);
     $desc = at_truncate(at_strip_html((string) ($o['description'] ?? at_setting('home.metaDescription'))), 300);
     $canonical = at_abs((string) ($o['canonical'] ?? at_current_path()));
+    $siteName = ATOUR_SITE_NAME;
+    if (function_exists('at_standalone_seo_options')) {
+        $seo = at_standalone_seo_options(['key' => $key, 'title' => $title, 'description' => $desc, 'canonical' => $canonical]);
+        $title = $seo['title']; $desc = $seo['description']; $canonical = $seo['canonical']; $siteName = $seo['siteName'];
+    }
     $image = at_abs(at_img_src((string) (($o['image'] ?? '') !== '' ? $o['image'] : '/images/og-default.png')));
     $look = at_look();
     echo '<!DOCTYPE html><html lang="ru" data-style="' . $look['style'] . '" data-theme="' . $look['theme'] . '"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
-    if (function_exists('sg_head')) {
+    if (function_exists('sg_head') && !function_exists('at_standalone_seo_options')) {
         at_seo_sync($key, $title, $desc);   // платформа помнит первый увиденный заголовок — подтягиваем изменения
         sg_head($key, $title, $desc);
     } else {
@@ -176,7 +181,7 @@ function at_page_start(array $o = []): void
     echo '<link rel="icon" href="' . at_asset('/assets/icons/favicon.svg') . '" sizes="any" type="image/svg+xml">';
     echo '<link rel="apple-touch-icon" href="' . at_asset('/assets/icons/favicon-180.png') . '" sizes="180x180"><link rel="manifest" href="' . at_asset('/site.webmanifest') . '">';
     echo '<meta property="og:title" content="' . at_e($title) . '"><meta property="og:description" content="' . at_e($desc) . '">';
-    echo '<meta property="og:url" content="' . at_e($canonical) . '"><meta property="og:site_name" content="' . at_e(ATOUR_SITE_NAME) . '">';
+    echo '<meta property="og:url" content="' . at_e($canonical) . '"><meta property="og:site_name" content="' . at_e($siteName) . '">';
     echo '<meta property="og:locale" content="ru_RU"><meta property="og:type" content="' . at_e((string) ($o['type'] ?? 'website')) . '">';
     echo '<meta property="og:image" content="' . at_e($image) . '">';
     if (!empty($o['published'])) {
@@ -185,6 +190,7 @@ function at_page_start(array $o = []): void
     echo '<meta name="twitter:card" content="summary_large_image">';
     echo '<link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="' . at_asset('/assets/style.css') . '">';
     echo '<link rel="stylesheet" href="' . at_asset('/assets/design-fonts.css') . '"><link rel="stylesheet" href="' . at_asset('/assets/design.css') . '">';
+    echo '<link rel="stylesheet" href="' . at_asset('/assets/programme-carousel.css') . '">';
     if (is_file(ATOUR_ROOT . '/assets/sitegen-overrides.css')) {
         echo '<link rel="stylesheet" href="/assets/sitegen-overrides.css?v=' . substr((string) hash_file('sha256', ATOUR_ROOT . '/assets/sitegen-overrides.css'), 0, 12) . '">';
     }
@@ -208,7 +214,7 @@ function at_page_end(): void
     echo '<div class="cookie-banner" id="cookie-banner" hidden role="dialog" aria-label="Использование cookie">' . at_icon('cookie', 'ic cookie-ic')
         . '<p>Мы используем cookie, чтобы сайт работал как надо. <a href="/politiks/">Подробнее</a></p>'
         . '<button type="button" class="btn-primary btn-xs" id="cookie-ok">Понятно</button></div>';
-    echo '<script src="' . at_asset('/assets/app.js') . '" defer></script><script src="' . at_asset('/assets/forms.js') . '" defer></script><script src="' . at_asset('/assets/design.js') . '" defer></script></body></html>';
+    echo '<script src="' . at_asset('/assets/app.js') . '" defer></script><script src="' . at_asset('/assets/forms.js') . '" defer></script><script src="' . at_asset('/assets/design.js') . '" defer></script><script src="' . at_asset('/assets/programme-carousel.js') . '" defer></script></body></html>';
 }
 
 /** @return array<string,mixed> */
@@ -377,6 +383,17 @@ function at_form_open(string $kind, string $pageUrl = '', string $class = ''): s
         . at_honeypot() . '<div class="form-message" hidden role="alert"></div>';
 }
 
+/** Обычный подписанный вопрос работает с клавиатурой, экранным диктором и без JS. */
+function at_form_verification(string $kind): string
+{
+    $key = at_form_challenge_session_key(true);
+    if ($key === null) return '<p class="hint" role="alert">Проверка формы временно недоступна. Обновите страницу или позвоните нам.</p>';
+    $challenge = at_form_challenge_issue($kind, $key, $_SERVER);
+    return '<input type="hidden" name="_form_token" value="' . at_e($challenge['token']) . '">'
+        . at_field($challenge['question'], at_input('_form_answer', ['required' => true, 'inputmode' => 'numeric',
+            'autocomplete' => 'off', 'maxlength' => '2', 'pattern' => '[0-9]*']), 'Простая проверка от спама.', '', '_form_answer');
+}
+
 function at_submit(string $label, string $class = 'btn-primary'): string
 {
     return '<button type="submit" class="' . at_e($class) . '" data-pending="Отправляем…">' . at_e($label) . '</button>';
@@ -391,7 +408,7 @@ function at_form_request(string $pageUrl = '', bool $compact = false): string
         . at_field('E-mail', at_input('email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email', 'placeholder' => 'name@example.ru']), '', $compact ? '' : 'span-2', 'email')
         . '</div>'
         . at_field('Сообщение', at_textarea('message', ['placeholder' => 'Какой лагерь интересует, возраст ребёнка, желаемые даты…']), '', '', 'message')
-        . at_consent() . at_submit('Отправить заявку') . '</form>';
+        . at_form_verification('REQUEST') . at_consent() . at_submit('Отправить заявку') . '</form>';
 }
 
 function at_form_callback(string $pageUrl = ''): string
@@ -400,7 +417,7 @@ function at_form_callback(string $pageUrl = ''): string
         . at_field('Ваше имя', at_input('name', ['required' => true, 'autocomplete' => 'name', 'placeholder' => 'Как к вам обращаться']), '', '', 'name')
         . at_field('Телефон', at_input('phone', ['type' => 'tel', 'required' => true, 'autocomplete' => 'tel', 'placeholder' => '+7 (___) ___-__-__', 'inputmode' => 'tel']), '', '', 'phone')
         . at_field('Ваш вопрос', at_textarea('message', ['placeholder' => 'Кратко опишите, чем помочь', 'class' => 'input textarea short']), '', '', 'message')
-        . at_consent() . at_submit('Заказать звонок', 'btn-accent') . '</form>';
+        . at_form_verification('CALLBACK') . at_consent() . at_submit('Заказать звонок', 'btn-accent') . '</form>';
 }
 
 function at_form_subscribe(): string
@@ -408,13 +425,13 @@ function at_form_subscribe(): string
     return at_form_open('SUBSCRIBE')
         . at_field('Ваше имя', at_input('name', ['autocomplete' => 'name']), '', '', 'name')
         . at_field('E-mail', at_input('email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email', 'placeholder' => 'name@example.ru']), '', '', 'email')
-        . at_consent() . at_submit('Подписаться', 'btn-sun') . '</form>';
+        . at_form_verification('SUBSCRIBE') . at_consent() . at_submit('Подписаться', 'btn-sun') . '</form>';
 }
 
 /** Форма брони живёт в модалке: тур и смену подставляет виджет «Смены и цены». */
 function at_form_booking(): string
 {
-    return at_form_open('BOOKING', '', 'booking-form')
+    return at_form_open('BOOKING', at_current_path(), 'booking-form')
         . '<input type="hidden" name="tour_id" value=""><input type="hidden" name="shift_name" value=""><input type="hidden" name="amount" value="">'
         . '<div class="booking-summary"><div class="booking-summary-title" data-booking="title"></div><div class="booking-summary-shift" data-booking="shift"></div><div class="booking-summary-price" data-booking="price"></div></div>'
         . '<div class="grid-2">'
@@ -423,7 +440,7 @@ function at_form_booking(): string
         . at_field('E-mail', at_input('email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email']), '', 'span-2', 'email')
         . '</div>'
         . at_field('Комментарий', at_textarea('message', ['placeholder' => 'Возраст ребёнка, количество путёвок, пожелания', 'class' => 'input textarea short']), '', '', 'message')
-        . at_consent() . at_submit('Отправить заявку на бронирование') . '</form>';
+        . at_form_verification('BOOKING') . at_consent() . at_submit('Отправить заявку на бронирование') . '</form>';
 }
 
 function at_form_agency(): string
@@ -436,7 +453,7 @@ function at_form_agency(): string
         . at_field('E-mail', at_input('email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email']), '', 'span-2', 'email')
         . '</div>'
         . at_field('Комментарий', at_textarea('message', ['placeholder' => 'Какие направления интересуют', 'class' => 'input textarea short']), '', '', 'message')
-        . at_consent() . at_submit('Получить доступ') . '</form>';
+        . at_form_verification('AGENCY') . at_consent() . at_submit('Получить доступ') . '</form>';
 }
 
 function at_form_review(?int $tourId = null): string
@@ -451,7 +468,7 @@ function at_form_review(?int $tourId = null): string
         . at_field('Оценка', '<div class="stars-pick" role="radiogroup" aria-label="Оценка">' . $stars . '</div>')
         . at_field('Ваше имя', at_input('name', ['required' => true, 'autocomplete' => 'name']), '', '', 'name')
         . at_field('Отзыв', at_textarea('text', ['required' => true, 'placeholder' => 'Расскажите, как прошёл отдых']), '', '', 'text')
-        . at_consent() . at_submit('Отправить отзыв') . '</form>';
+        . at_form_verification('REVIEW') . at_consent() . at_submit('Отправить отзыв') . '</form>';
 }
 
 function at_form_payment(bool $cashback = false, string $amount = ''): string
@@ -841,7 +858,7 @@ function at_is_fetch(): bool
 /** Выбор сортировки: с JS — переход по смене значения, без JS — кнопка «Ок». */
 function at_sort_select(string $sort): string
 {
-    $options = ['default' => 'По популярности', 'price_asc' => 'Сначала дешевле', 'price_desc' => 'Сначала дороже', 'new' => 'Сначала новые'];
+    $options = ['default' => 'По порядку в каталоге', 'price_asc' => 'Сначала дешевле', 'price_desc' => 'Сначала дороже', 'new' => 'Сначала новые'];
     $html = '<form method="get" class="sort-form" data-sort-form>';
     foreach ($_GET as $k => $v) {
         if (in_array($k, ['sort', 'page'], true) || is_array($v)) {

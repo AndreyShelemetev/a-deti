@@ -31,6 +31,12 @@
 /.release.env
 /.secrets/
 /backups/
+/snapshots/
+/.recovery/
+/import.json
+*.age
+*.sql.zip
+*.sql.tar.gz
 /.deploy/
 *.sql
 *.sql.gz

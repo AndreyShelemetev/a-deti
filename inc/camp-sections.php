@@ -19,11 +19,79 @@ function at_camp_section_key(string $key, string $title = ''): string
         'programm'=>['programm','program','программа','программа лагеря','программа отдыха','распорядок дня'], 'beach'=>['beach','пляж'],
         'transfer'=>['transfer','otpravka_children','трансфер','организованная отправка детей','перелет и трансфер','перелёт и трансфер'], 'for_parents'=>['for_parents','documents','docs','документы','необходимые документы']];
     $details = str_ends_with($key,'_details'); $base = $details ? substr($key,0,-8) : $key;
-    foreach ($map as $canonical=>$aliases) if (in_array(at_camp_label($base),$aliases,true) || (!$details && in_array(at_camp_label($title),$aliases,true))) return $canonical.($details?'_details':'');
+    // Ключ хранит назначение раздела. Изменение его видимой подписи не меняет содержимое и группировку.
+    foreach ($map as $canonical=>$aliases) if (in_array(at_camp_label($base),$aliases,true)) return $canonical.($details?'_details':'');
+    if (!$details) foreach ($map as $canonical=>$aliases) if (in_array(at_camp_label($title),$aliases,true)) return $canonical;
     return $key;
 }
+/** Does a rich-text fragment contain information rather than editor placeholder markup? */
+function at_tour_rich_content_present(string $html): bool
+{
+    $textPresent = static fn(string $text): bool => preg_replace('~[\s\p{Z}\x{00ad}\x{200b}-\x{200f}\x{202a}-\x{202e}\x{2060}-\x{206f}\x{feff}]+~u', '', $text) !== '';
+    if (!class_exists('DOMDocument')) {
+        $visible = (string) preg_replace('~<(script|style|template|noscript)\b[^>]*>.*?</\1\s*>|<!--.*?-->~is', '', $html);
+        return $textPresent(html_entity_decode(strip_tags($visible), ENT_QUOTES | ENT_HTML5, 'UTF-8'))
+            || (bool) preg_match('~<(?:img|video|audio|iframe|embed|object)\b[^>]*\s(?:src|srcset|data|poster)\s*=\s*([\'"])[^\'"\s]+\1~i', $visible);
+    }
+    $previous = libxml_use_internal_errors(true);
+    $doc = new DOMDocument('1.0', 'UTF-8');
+    $loaded = $doc->loadHTML('<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    libxml_clear_errors(); libxml_use_internal_errors($previous);
+    if (!$loaded) return $textPresent(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    $walk = static function (DOMNode $node) use (&$walk, $textPresent): bool {
+        if ($node instanceof DOMText || $node instanceof DOMCdataSection) return $textPresent($node->textContent);
+        if ($node instanceof DOMElement) {
+            $tag = strtolower($node->tagName);
+            if (in_array($tag, ['script','style','template','noscript','head','title','meta','link','br','wbr','hr'], true) || $node->hasAttribute('hidden')) return false;
+            $attribute = static function (array $names) use ($node): bool {
+                foreach ($names as $name) if (trim($node->getAttribute($name)) !== '') return true;
+                return false;
+            };
+            if ($tag === 'img' && ($attribute(['src','srcset','data-src','data-srcset']) || $textPresent($node->getAttribute('alt')))) return true;
+            if (in_array($tag, ['video','audio'], true) && $attribute(['src','poster'])) return true;
+            if ($tag === 'iframe' && $attribute(['src','srcdoc'])) return true;
+            if ($tag === 'embed' && $attribute(['src'])) return true;
+            if ($tag === 'object' && $attribute(['data'])) return true;
+            if ($tag === 'source' && $node->parentNode instanceof DOMElement
+                && in_array(strtolower($node->parentNode->tagName), ['picture','video','audio'], true) && $attribute(['src','srcset'])) return true;
+            if ($tag === 'canvas') return true;
+            if ($tag === 'input' && strtolower($node->getAttribute('type')) !== 'hidden') return true;
+            if (in_array($tag, ['button','a'], true) && $textPresent($node->getAttribute('aria-label'))) return true;
+            // SVG icons and illustrations carry their information in drawing attributes.
+            if (($tag === 'path' && $attribute(['d'])) || ($tag === 'use' && $attribute(['href','xlink:href']))
+                || (in_array($tag, ['polygon','polyline'], true) && $attribute(['points']))
+                || ($tag === 'rect' && $attribute(['width','height'])) || ($tag === 'circle' && $attribute(['r']))
+                || ($tag === 'ellipse' && $attribute(['rx','ry'])) || ($tag === 'line' && $attribute(['x1','y1','x2','y2']))
+                || ($tag === 'image' && $attribute(['href','xlink:href']))) return true;
+        } elseif (!$node instanceof DOMDocument) {
+            return false; // Comments and processing instructions cannot make a section visible.
+        }
+        foreach ($node->childNodes as $child) if ($walk($child)) return true;
+        return false;
+    };
+    return $walk($doc);
+}
+
+/** Filter presentation only: retain exact stored bodies, custom titles and useful attachments. */
+function at_tour_nonempty_tabs(array $tabs, array $keepEmptyKeys = []): array
+{
+    $keep = array_fill_keys($keepEmptyKeys, true);
+    foreach ($tabs as $key => $tab) {
+        if (at_tour_rich_content_present((string) ($tab['html'] ?? ''))) $keep[$key] = true;
+    }
+    foreach ($tabs as $key => $tab) {
+        if (!str_ends_with((string) $key, '_details') || empty($keep[$key])) continue;
+        $parent = substr((string) $key, 0, -8);
+        // A meaningful attachment remains reachable even when its parent text was cleared.
+        if (!isset($tabs[$parent])) $tabs[$parent] = ['title' => at_camp_section_titles()[$parent] ?? ($tab['title'] ?? $parent), 'html' => ''];
+        $keep[$parent] = true;
+    }
+    return array_filter($tabs, static fn(string|int $key): bool => !empty($keep[$key]), ARRAY_FILTER_USE_KEY);
+}
+
 function at_camp_content_present(string $html, string $key = ''): bool
 {
+    if (!at_tour_rich_content_present($html)) return false;
     if (preg_match('~<(?:img|svg|video|audio|iframe|object|embed)\b~i',$html)) return true;
     $text = at_camp_label(strip_tags((string)preg_replace('~>\s*<~u','> <',$html)));
     if ($text === '') return false;
@@ -83,7 +151,9 @@ function at_camp_order_sections(array $sections): array
 {
     $titles = at_camp_section_titles(); $grouped = [];
     foreach ($sections as $row) {
-        $key = at_camp_section_key((string)($row['skey'] ?? ''),(string)($row['title'] ?? ''));
+        $storedKey = (string)($row['skey'] ?? '');
+        // A visible rename must not merge a custom section into a standard one.
+        $key = at_camp_section_key($storedKey, $storedKey === '' ? (string)($row['title'] ?? '') : '');
         $parts = $key === 'description' ? at_camp_split_description((string)($row['html'] ?? '')) : [['skey'=>$key,'html'=>(string)($row['html'] ?? '')]];
         foreach ($parts as $part) {
             $key = $part['skey']; if (!at_camp_content_present($part['html'],$key)) continue;

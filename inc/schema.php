@@ -88,6 +88,21 @@ function at_schema_install(PDO $pdo): void
             INDEX idx_shifts_start (start_date)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
+        // v10: owned nested camps never enter the tours/catalog/menu queries.
+        "CREATE TABLE IF NOT EXISTS tour_subcamps (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            tour_id INT NOT NULL,
+            slug VARCHAR(190) NOT NULL,
+            title VARCHAR(300) NOT NULL,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            sort_order INT NOT NULL DEFAULT 0,
+            content_json MEDIUMTEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_subcamp (tour_id, slug),
+            INDEX idx_subcamps_tour (tour_id, is_active, sort_order)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
         // Что мы в прошлый раз отдали платформе как title/h1/description страницы
         // (см. at_seo_sync): по этому решаем, менять ли её запись в seo_meta.
         "CREATE TABLE IF NOT EXISTS atour_seo_sync (
@@ -312,6 +327,8 @@ function at_schema_install(PDO $pdo): void
  */
 function at_schema_migrate(PDO $pdo, int $from, bool $content = true): void
 {
+    // Восстановление standalone переносит только структуру, сохраняя актуальный контент.
+    $content = $content && getenv('AT_STANDALONE') !== '1';
     if ($from <= 0) {
         return;   // свежая установка: таблицы созданы сразу в полном виде
     }
@@ -357,7 +374,6 @@ function at_schema_migrate(PDO $pdo, int $from, bool $content = true): void
             $pdo->exec('ALTER TABLE tour_shifts ADD INDEX idx_shifts_start (start_date)');
         }
     }
-    // Восстановленная база получает только DDL: её туры, настройки и отзывы не заменяем.
     if (!$content) return;
     require_once __DIR__ . '/seed.php';
     $seed = json_decode((string) @file_get_contents(ATOUR_ROOT . '/data/seed.json'), true);

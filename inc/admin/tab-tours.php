@@ -1,6 +1,12 @@
 <?php
 /** Туры: список, полная форма (смены, фото, вкладки, документы, характеристики, SEO). */
 declare(strict_types=1);
+require_once __DIR__ . '/tour-payload.php';
+require_once dirname(__DIR__) . '/tour-map.php';
+
+require_once __DIR__ . '/section-fields.php';
+require_once __DIR__ . '/subcamps.php';
+require_once __DIR__ . '/programme-days.php';
 
 const ADM_TOUR_STATUSES = ['active' => 'Актуальные', 'published' => 'На сайте', 'draft' => 'Черновики', 'archived' => 'Архив', 'all' => 'Все'];
 const ADM_TOUR_SORTS = ['order' => 'По порядку на сайте', 'next_shift' => 'По ближайшей смене', 'updated' => 'Недавно изменённые', 'title' => 'По названию', 'price' => 'По цене'];
@@ -25,6 +31,9 @@ function adm_tab_tours(): string
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $action = (string) ($_POST['action'] ?? '');
         $id = (int) ($_POST['id'] ?? 0);
+        if ($action === 'save-subcamp') {
+            return adm_subcamp_request($id);
+        }
         if ($action === 'delete') {
             adm_tour_delete_many([$id]);
             adm_redirect('tours', ['ok' => 1, 'msg' => 'Тур удалён.']);
@@ -53,6 +62,12 @@ function adm_tab_tours(): string
     $id = (int) ($_GET['id'] ?? 0);
     if ($id > 0) {
         $tour = at_tour_by_id($id);
+        if ($tour !== null && isset($_GET['subcamp'])) {
+            $childId = (string) $_GET['subcamp'];
+            $child = $childId === 'new' ? ['id' => 0, 'title' => '', 'slug' => '', 'is_active' => 1, 'sort_order' => 0, 'data' => []]
+                : at_subcamp_by_id($id, (int) $childId);
+            return $child === null ? '<div class="alert err">Лагерь комплекса не найден.</div>' : adm_subcamp_form($tour, $child, []);
+        }
         return $tour === null ? '<div class="alert err">Тур не найден.</div>' : adm_tour_form($tour, []);
     }
     if (isset($_GET['new'])) {
@@ -190,17 +205,23 @@ function adm_tour_facets(): array
     return $out;
 }
 
-function adm_tour_list(): string
+/** The default published list follows the same catalogue order as the public site. */
+function adm_tour_order(string $sort): string
 {
-    $f = adm_tour_filters();
-    [$where, $params] = adm_tour_where($f);
-    $order = match ($f['sort']) {
+    return match ($sort) {
         'next_shift' => '(next_start IS NULL), next_start ASC, t.sort_order, t.id',
         'updated'    => 't.updated_at DESC, t.id DESC',
         'title'      => 't.title ASC',
         'price'      => '(t.price_min IS NULL), t.price_min ASC, t.id',
-        default      => 't.is_published DESC, t.sort_order, t.id',
+        default      => 't.is_published DESC, ' . at_tour_order('default'),
     };
+}
+
+function adm_tour_list(): string
+{
+    $f = adm_tour_filters();
+    [$where, $params] = adm_tour_where($f);
+    $order = adm_tour_order($f['sort']);
     $perPage = 25;
     $page = (int) $f['page'];
     $total = (int) at_scalar("SELECT COUNT(*) FROM tours t WHERE {$where}", $params);
@@ -321,11 +342,19 @@ function adm_tour_list(): string
 function adm_tour_delete_many(array $ids): void
 {
     foreach ($ids as $id) {
+        if (function_exists('at_subcamps_delete_for_tour')) {
+            at_subcamps_delete_for_tour($id);
+        }
+        db()->prepare('DELETE FROM atour_settings WHERE k = ?')->execute(['tour.sectionTitles.' . $id]);
+        db()->prepare('DELETE FROM atour_settings WHERE k = ?')->execute(['tour.sectionOrder.' . $id]);
+        db()->prepare('DELETE FROM atour_settings WHERE k = ?')->execute(['tour.mapUrl.' . $id]);
+        db()->prepare('DELETE FROM atour_settings WHERE k = ?')->execute(['tour.programmeDays.' . $id]);
         db()->prepare('DELETE FROM tours WHERE id = ?')->execute([$id]);
         foreach (['tour_shifts', 'tour_images', 'tour_sections', 'tour_tags', 'tour_documents'] as $t) {
             db()->prepare("DELETE FROM {$t} WHERE tour_id = ?")->execute([$id]);
         }
     }
+    at_settings(true);
 }
 
 /** Массовое действие над отмеченными турами. @return array{0:int,1:string} [сколько, сообщение] */
@@ -396,11 +425,13 @@ function adm_tour_duplicate(int $id, bool $nextSeason): int
         $pdo->prepare('INSERT INTO tours (' . implode(', ', array_map(static fn(string $c): string => "`{$c}`", $cols)) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')')
             ->execute(array_values($d));
         $new = (int) $pdo->lastInsertId();
+        $shiftMap = [];
         $st = $pdo->prepare('INSERT INTO tour_shifts (tour_id, group_name, name, start_date, end_date, price, price_text, availability, seats_left, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         foreach (at_all('SELECT * FROM tour_shifts WHERE tour_id = ? ORDER BY sort_order, id', [$id]) as $s) {
             $st->execute([$new, $s['group_name'], $bump((string) $s['name']), $nextSeason ? at_add_years($s['start_date'], 1) : $s['start_date'],
                 $nextSeason ? at_add_years($s['end_date'], 1) : $s['end_date'], $s['price'], $s['price_text'],
                 $nextSeason ? 'AVAILABLE' : $s['availability'], $nextSeason ? null : $s['seats_left'], (int) $s['sort_order']]);
+            $shiftMap[(int) $s['id']] = (int) $pdo->lastInsertId();
         }
         $st = $pdo->prepare('INSERT INTO tour_images (tour_id, url, alt, sort_order) VALUES (?, ?, ?, ?)');
         foreach (at_all('SELECT * FROM tour_images WHERE tour_id = ? ORDER BY sort_order, id', [$id]) as $im) {
@@ -418,12 +449,39 @@ function adm_tour_duplicate(int $id, bool $nextSeason): int
         foreach (at_all('SELECT * FROM tour_documents WHERE tour_id = ? ORDER BY sort_order, id', [$id]) as $doc) {
             $st->execute([$new, $doc['label'], $doc['url'], (int) $doc['sort_order']]);
         }
+        if (function_exists('at_subcamps_copy')) {
+            at_subcamps_copy($id, $new, $nextSeason, $shiftMap);
+        }
+        $mapUrl = at_scalar('SELECT v FROM atour_settings WHERE k = ?', ['tour.mapUrl.' . $id]);
+        if (is_string($mapUrl) && at_tour_map_url_normalize($mapUrl) !== '') at_tour_map_setting_write($pdo, $new, $mapUrl);
+        $sectionTitles = at_setting('tour.sectionTitles.' . $id);
+        if ($sectionTitles !== '') {
+            $copiedTitles = (array) json_decode($sectionTitles, true);
+            foreach ($copiedTitles as &$title) if (is_string($title)) $title = $bump($title);
+            unset($title);
+            adm_tour_section_titles_write($new, $copiedTitles);
+        }
+        $sectionOrder = json_decode(at_setting('tour.sectionOrder.' . $id, '[]'), true);
+        if (is_array($sectionOrder) && $sectionOrder) adm_section_order_write($new, $sectionOrder);
+        $sourceProgramme = at_one("SELECT html FROM tour_sections WHERE tour_id=? AND skey IN ('programm','program') ORDER BY sort_order,id LIMIT 1", [$id]);
+        $programme = at_programme_days_config(['id' => $id], (string) ($sourceProgramme['html'] ?? ''));
+        if ($programme['days'] || at_setting('tour.programmeDays.' . $id) !== '') at_programme_days_write($pdo, $new, $programme);
         $pdo->commit();
     } catch (\Throwable $e) {
         $pdo->rollBack();
         throw $e;
     }
+    at_settings(true);
     return $new;
+}
+
+/** Explicit display names also survive public section aliases and empty sections. */
+function adm_tour_section_titles_write(int $id, array $titles): void
+{
+    $pdo = db();
+    $pdo->prepare('DELETE FROM atour_settings WHERE k = ?')->execute(['tour.sectionTitles.' . $id]);
+    $pdo->prepare('INSERT INTO atour_settings (k, v) VALUES (?, ?)')->execute(['tour.sectionTitles.' . $id,
+        json_encode($titles, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
 }
 
 /** Подсказки и шаблоны разделов описания (ключ → [подпись, подсказка]). */
@@ -448,11 +506,24 @@ const ADM_TOUR_TABS = ['basic' => 'Основное', 'shifts' => 'Смены и
 /** @return array{0:int,1:array<int,string>,2:array<string,mixed>} */
 function adm_tour_save(int $id): array
 {
-    $errors = [];
-    $status = (string) ($_POST['status'] ?? 'draft');
-    if (!in_array($status, ['draft', 'published', 'archived'], true)) {
-        $status = 'draft';
+    if (($error = adm_tour_payload_check()) !== null) {
+        // Render the saved snapshot, never the truncated input that would erase its own missing rows.
+        $saved = $id > 0 ? at_tour_by_id($id) : null;
+        return [0, [$error], $saved ?? ['id' => 0, 'title' => '', 'slug' => '', 'type' => 'CAMP', 'is_published' => 0,
+            'seasons_list' => [], 'tags' => [], 'shifts' => [], 'images' => [], 'sections' => [], 'documents' => []]];
     }
+    $errors = [];
+    $programme = null;
+    if (($_POST['programme_days_present'] ?? '') === '1') {
+        try { $programme = at_programme_days_normalize($_POST['programme_days'] ?? []); }
+        catch (InvalidArgumentException $error) { $errors[] = $error->getMessage(); }
+    }
+    $mapInput = array_key_exists('map_url', $_POST)
+        ? trim(is_scalar($_POST['map_url']) ? (string) $_POST['map_url'] : '')
+        : ($id > 0 ? at_setting('tour.mapUrl.' . $id) : '');
+    $mapUrl = at_tour_map_url_normalize($mapInput);
+    if ($mapInput !== '' && $mapUrl === '') $errors[] = 'Укажите ссылку https://yandex.ru/maps/ на точку в Яндекс Картах.';
+    $status = $_POST['status'];
     $prev = $id > 0 ? at_one('SELECT archived_at FROM tours WHERE id = ?', [$id]) : null;
     $d = [
         'title'            => adm_str('title', 300),
@@ -514,6 +585,7 @@ function adm_tour_save(int $id): array
             [$start, $end] = at_shift_parse_dates(trim((string) $row['name']), $tourYear);
         }
         $shifts[] = [
+            'id' => max(0, (int) ($row['id'] ?? 0)),
             'group_name' => trim((string) ($row['group'] ?? '')) ?: null, 'name' => mb_substr(trim((string) $row['name']), 0, 300),
             'price' => $price !== '' && ctype_digit($price) ? (int) $price : null,
             'price_text' => mb_substr(trim((string) ($row['price_text'] ?? '')), 0, 120) ?: null,
@@ -543,16 +615,37 @@ function adm_tour_save(int $id): array
             $keys[] = (string) $k;
         }
     }
+    $sectionOrder = [];
+    $savedOrder = json_decode($id > 0 ? at_setting('tour.sectionOrder.' . $id, '[]') : '[]', true);
+    try { $keys = adm_section_order($keys, is_array($savedOrder) ? $savedOrder : []); $sectionOrder = $keys; }
+    catch (InvalidArgumentException $error) { $errors[] = $error->getMessage(); }
+    $currentSections = $id > 0 ? array_column(at_all('SELECT skey,html FROM tour_sections WHERE tour_id=?', [$id]), 'html', 'skey') : [];
     $sections = [];
+    $sectionTitles = [];
     $i = 0;
     foreach ($keys as $key) {
-        $html = at_sanitize_html((string) ($_POST['section'][$key] ?? ''));
+        $sectionTitle = mb_substr(trim(is_scalar($_POST['section_title'][$key] ?? '') ? (string) ($_POST['section_title'][$key] ?? '') : ''), 0, 190);
+        if ($sectionTitle !== '') $sectionTitles[$key] = $sectionTitle;
+        $html = at_camp_section_key($key) === 'transfer'
+            ? adm_transfer_fields_post($key, (string) ($currentSections[$key] ?? ''), $errors)
+            : at_sanitize_html(is_scalar($_POST['section'][$key] ?? '') ? (string) ($_POST['section'][$key] ?? '') : '');
         if ($html !== '') {
-            $sections[] = ['skey' => $key, 'title' => mb_substr(trim((string) ($_POST['section_title'][$key] ?? '')), 0, 190) ?: (ATOUR_SECTION_TITLES[$key] ?? $key), 'html' => $html, 'sort_order' => $i];
+            $sections[] = ['skey' => $key, 'title' => $sectionTitle ?: (ATOUR_SECTION_TITLES[$key] ?? $key), 'html' => $html, 'sort_order' => $i];
         }
         $i++;
     }
     $tagIds = array_values(array_filter(array_map('intval', adm_list('tags')), static fn(int $x): bool => $x > 0));
+    $ownedShiftIds = $id > 0 ? array_map('intval', array_column(at_all('SELECT id FROM tour_shifts WHERE tour_id = ?', [$id]), 'id')) : [];
+    $submittedShiftIds = [];
+    foreach ($shifts as $shift) {
+        if ($shift['id'] > 0) {
+            if (!in_array($shift['id'], $ownedShiftIds, true) || in_array($shift['id'], $submittedShiftIds, true)) {
+                $errors[] = 'Смена не принадлежит этому туру или указана дважды. Обновите страницу.';
+                break;
+            }
+            $submittedShiftIds[] = $shift['id'];
+        }
+    }
     $tagRows = $tagIds ? at_all('SELECT id, label FROM tags WHERE id IN (' . at_in($tagIds) . ')', $tagIds) : [];
     $prices = array_values(array_filter(array_column($shifts, 'price'), static fn($p): bool => $p !== null && $p > 0));
     if ($d['price_min'] === null && $prices) {
@@ -573,7 +666,11 @@ function adm_tour_save(int $id): array
 
     $draft = $d + ['id' => $id, 'status' => $status, 'seasons_list' => at_split($d['seasons']), 'tags' => array_map(static fn(array $t): array => ['id' => (int) $t['id'], 'label' => $t['label']], $tagRows),
         'shifts' => $shifts, 'images' => $images, 'documents' => $documents,
-        'sections' => array_map(static fn(array $s): array => $s, $sections)];
+        'sections' => array_map(static fn(array $s): array => $s, $sections), '_section_titles' => $sectionTitles, '_section_order' => $sectionOrder, '_map_url' => $mapInput];
+    if (($_POST['programme_days_present'] ?? '') === '1') {
+        $draft['_programme_days'] = $programme ?? at_programme_days_draft($_POST['programme_days'] ?? []);
+        $draft['_programme_days_hash'] = (string) $_POST['programme_days_hash'];
+    }
     if ($errors) {
         return [0, $errors, $draft];
     }
@@ -587,12 +684,33 @@ function adm_tour_save(int $id): array
             $pdo->prepare('INSERT INTO tours (' . implode(', ', array_map(static fn(string $c): string => "`{$c}`", $cols)) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')')->execute(array_values($d));
             $id = (int) $pdo->lastInsertId();
         }
-        foreach (['tour_shifts', 'tour_images', 'tour_sections', 'tour_tags', 'tour_documents'] as $t) {
+        if ($programme !== null) {
+            $savedProgramme = $pdo->prepare('SELECT v FROM atour_settings WHERE k=?');
+            $savedProgramme->execute(['tour.programmeDays.' . $id]);
+            $savedRaw = (string) ($savedProgramme->fetchColumn() ?: '');
+            $submittedHash = $_POST['programme_days_hash'] ?? '';
+            if (!is_string($submittedHash) || !hash_equals(hash('sha256', $savedRaw), $submittedHash)) throw new RuntimeException('Дни программы уже изменены в другой вкладке. Обновите страницу перед сохранением.');
+            at_programme_days_write($pdo, $id, $programme);
+        }
+        foreach (['tour_images', 'tour_sections', 'tour_tags', 'tour_documents'] as $t) {
             $pdo->prepare("DELETE FROM {$t} WHERE tour_id = ?")->execute([$id]);
         }
         $st = $pdo->prepare('INSERT INTO tour_shifts (tour_id, group_name, name, start_date, end_date, price, price_text, availability, seats_left, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $updateShift = $pdo->prepare('UPDATE tour_shifts SET group_name = ?, name = ?, start_date = ?, end_date = ?, price = ?, price_text = ?, availability = ?, seats_left = ?, sort_order = ? WHERE id = ? AND tour_id = ?');
         foreach ($shifts as $i => $s) {
-            $st->execute([$id, $s['group_name'], $s['name'], $s['start_date'], $s['end_date'], $s['price'], $s['price_text'] ?? ($s['price'] ? at_price($s['price']) : null), $s['availability'], $s['seats_left'], $i]);
+            $values = [$s['group_name'], $s['name'], $s['start_date'], $s['end_date'], $s['price'], $s['price_text'] ?? ($s['price'] ? at_price($s['price']) : null), $s['availability'], $s['seats_left'], $i];
+            if ($s['id'] > 0) {
+                $updateShift->execute([...$values, $s['id'], $id]);
+            } else {
+                $st->execute([$id, ...$values]);
+            }
+        }
+        $removedShiftIds = array_values(array_diff($ownedShiftIds, $submittedShiftIds));
+        if ($removedShiftIds) {
+            $pdo->prepare('DELETE FROM tour_shifts WHERE tour_id = ? AND id IN (' . at_in($removedShiftIds) . ')')->execute([$id, ...$removedShiftIds]);
+        }
+        if (function_exists('at_subcamps_prune_shift_ids')) {
+            at_subcamps_prune_shift_ids($id);
         }
         $st = $pdo->prepare('INSERT INTO tour_images (tour_id, url, alt, sort_order) VALUES (?, ?, ?, ?)');
         foreach ($images as $i => $im) {
@@ -610,11 +728,15 @@ function adm_tour_save(int $id): array
         foreach ($documents as $i => $doc) {
             $st->execute([$id, $doc['label'], $doc['url'], $i]);
         }
+        adm_tour_section_titles_write($id, $sectionTitles);
+        if (isset($_POST['section_position'])) adm_section_order_write($id, $sectionOrder);
+        at_tour_map_setting_write($pdo, $id, $mapUrl);
         $pdo->commit();
     } catch (\Throwable $e) {
         $pdo->rollBack();
         return [0, ['Не удалось сохранить: ' . $e->getMessage()], $draft];
     }
+    at_settings(true);
     return [$id, [], $draft];
 }
 
@@ -653,7 +775,7 @@ function adm_shift_row(string $i, array $s): string
     $v = static fn(string $key): string => adm_e((string) ($s[$key] ?? ''));
     $avail = isset(ADM_AVAIL[(string) ($s['availability'] ?? '')]) ? (string) $s['availability'] : 'AVAILABLE';
     $h = '<tr class="sh-row">'
-        . '<td><input type="text" name="' . $f('group') . '" value="' . $v('group') . '" placeholder="—" list="shift-groups" data-f="group" style="width:9rem"></td>'
+        . '<td><input type="hidden" name="' . $f('id') . '" value="' . (int) ($s['id'] ?? 0) . '"><input type="text" name="' . $f('group') . '" value="' . $v('group') . '" placeholder="—" list="shift-groups" data-f="group" style="width:9rem"></td>'
         . '<td><input type="text" name="' . $f('name') . '" value="' . $v('name') . '" placeholder="1 смена 01.06–21.06.2026" data-f="name" style="min-width:16rem"></td>'
         . '<td><input type="date" name="' . $f('start') . '" value="' . $v('start') . '" data-f="start"></td>'
         . '<td><input type="date" name="' . $f('end') . '" value="' . $v('end') . '" data-f="end"></td>'
@@ -680,7 +802,7 @@ function adm_tour_form(array $t, array $errors): string
     if ($id > 0 && !isset($t['tags'][0]['id'])) {
         $tagIds = array_map('intval', array_column(at_all('SELECT tag_id FROM tour_tags WHERE tour_id = ?', [$id]), 'tag_id'));
     }
-    $shifts = array_map(static fn(array $s): array => ['group' => $s['group_name'] ?? '', 'name' => $s['name'] ?? '', 'price' => $s['price'] ?? '', 'price_text' => $s['price_text'] ?? '',
+    $shifts = array_map(static fn(array $s): array => ['id' => $s['id'] ?? 0, 'group' => $s['group_name'] ?? '', 'name' => $s['name'] ?? '', 'price' => $s['price'] ?? '', 'price_text' => $s['price_text'] ?? '',
         'start' => $s['start_date'] ?? '', 'end' => $s['end_date'] ?? '', 'availability' => $s['availability'] ?? 'AVAILABLE', 'seats_left' => $s['seats_left'] ?? ''], $t['shifts'] ?? []);
     $groups = array_values(array_unique(array_filter(array_column($shifts, 'group'))));
     $images = array_values((array) ($t['images'] ?? []));
@@ -688,6 +810,8 @@ function adm_tour_form(array $t, array $errors): string
     foreach ($t['sections'] ?? [] as $s) {
         $sections[(string) $s['skey']] = $s;
     }
+    $sectionTitles = $t['_section_titles'] ?? ($id > 0 ? json_decode(at_setting('tour.sectionTitles.' . $id, '{}'), true) : []);
+    if (!is_array($sectionTitles)) $sectionTitles = [];
     $status = (string) ($t['status'] ?? (!empty($t['archived_at']) ? 'archived' : (!empty($t['is_published']) ? 'published' : 'draft')));
     $ui = (string) ($_GET['ui'] ?? '');
     $ui = isset(ADM_TOUR_TABS[$ui]) ? $ui : 'basic';
@@ -695,10 +819,14 @@ function adm_tour_form(array $t, array $errors): string
 
     $h = '<div class="row" style="margin-bottom:12px"><a href="' . adm_url('tours') . '" class="btn g sm">← Все туры</a>'
         . ($id > 0 ? '<a href="/tour/' . adm_e($t['slug']) . '/" target="_blank" class="btn g sm">Открыть на сайте ↗</a>' : '') . '</div>';
+    if ($id > 0) {
+        $h .= adm_form_open('duplicate', ['id' => $id]) . '<button class="btn g sm">Дублировать тур</button><span class="muted small"> Копия всего комплекса создаётся как черновик.</span></form>';
+        $h .= adm_subcamp_list($t);
+    }
     if ($errors) {
         $h .= '<div class="alert err">' . implode('<br>', array_map('adm_e', $errors)) . '</div>';
     }
-    $h .= '<form method="post" data-tour-editor data-ui="' . $ui . '"><input type="hidden" name="csrf" value="' . adm_e(adm_csrf()) . '"><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="ui" value="' . $ui . '">';
+    $h .= '<form method="post" data-tour-editor data-ui="' . $ui . '"><input type="hidden" name="csrf" value="' . adm_e(adm_csrf()) . '"><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="ui" value="' . $ui . '">' . adm_tour_collection_inputs();
     // Липкая панель: название, что не заполнено, кнопка сохранения
     $h .= '<div class="savebar"><div style="min-width:0;flex:1"><div class="t" data-ed-title>' . adm_e((string) ($t['title'] ?? '') ?: 'Новый тур') . '</div><div class="w" data-ed-warn></div></div>'
         . '<button class="btn">' . ($id > 0 ? 'Сохранить' : 'Создать тур') . '</button></div>';
@@ -717,6 +845,7 @@ function adm_tour_form(array $t, array $errors): string
         . adm_select('type', $t['type'] ?? 'CAMP', 'Тип', ATOUR_TOUR_TYPES)
         . adm_select('region_id', (string) ($t['region_id'] ?? ''), 'Направление (регион)', $regions, 'заграничные отмечены точкой; список — в «Характеристики и регионы»')
         . '<div style="grid-column:1/-1">' . adm_input('address', $t['address'] ?? '', 'Адрес / место', ['placeholder' => 'Крым, г. Саки, ул. Морская, 11']) . '</div>'
+        . '<div style="grid-column:1/-1">' . adm_input('map_url', $t['_map_url'] ?? ($id > 0 ? at_setting('tour.mapUrl.' . $id) : ''), 'Ссылка на точную точку в Яндекс Картах', ['type' => 'url', 'maxlength' => 2048, 'placeholder' => 'https://yandex.ru/maps/'], 'Откройте нужную точку в Яндекс Картах → «Поделиться» → «Скопировать ссылку». Пустое поле — поиск по адресу; лагеря комплекса по умолчанию используют эту точку.') . '</div>'
         . '<div style="grid-column:1/-1">' . adm_textarea('short', $t['short'] ?? '', 'Краткое описание для карточки', ['rows' => 2], '1–2 предложения: что это и для кого') . '</div>'
         . '<div class="grid3">' . adm_input('age_min', $t['age_min'] ?? '', 'Возраст от', ['type' => 'number', 'min' => 0]) . adm_input('age_max', $t['age_max'] ?? '', 'до', ['type' => 'number', 'min' => 0]) . adm_input('age_text', $t['age_text'] ?? '', 'Возраст текстом', ['placeholder' => 'от 7 до 16 лет']) . '</div>'
         . '<div>' . adm_input('website', $t['website'] ?? '', 'Сайт лагеря', ['placeholder' => 'https://']) . '</div>'
@@ -770,22 +899,33 @@ function adm_tour_form(array $t, array $errors): string
         . '<div>' . adm_image('banner', $t['banner'] ?? '', 'Широкий баннер (промо на главной и лендинг)', 'Картинка 2000×550 для промо-блока на главной. Если задана, страница тура строится как лендинг: лента фото, якорное меню, программа по дням, перелёт, документы') . '</div></div></section>';
 
     // 4. Описание
-    $h .= '<section class="card tabp" data-tabp="content"><p class="muted small">Разделы показываются вкладками на странице тура. Пустые разделы на сайте не выводятся.</p>';
+    $h .= '<section class="card tabp" data-tabp="content"><p class="muted small">Названия разделов можно менять. Порядок: меньшее число — выше. По умолчанию расположение идёт перед размещением. Пустые разделы на сайте не выводятся.</p>';
     $keys = array_keys(ATOUR_SECTION_TITLES);
     foreach (array_keys($sections) as $k) {
         if (!in_array($k, $keys, true)) {
             $keys[] = $k;
         }
     }
+    $savedOrder = $t['_section_order'] ?? ($id > 0 ? json_decode(at_setting('tour.sectionOrder.' . $id, '[]'), true) : []);
+    $orderTabs = [];
+    foreach ($keys as $k) $orderTabs[$k] = ['title' => (string) ($sectionTitles[$k] ?? $sections[$k]['title'] ?? ATOUR_SECTION_TITLES[$k] ?? $k)];
+    $keys = array_keys(at_tour_display_section_order($orderTabs, is_array($savedOrder) ? $savedOrder : []));
+    $sectionPosition = 0;
     foreach ($keys as $key) {
+        if ($key === 'otpravka_children' && empty($sections[$key]['html'])) continue;
+        if ($key === 'transfer' && empty($sections[$key]['html']) && !empty($sections['otpravka_children']['html'])) continue;
+        $sectionPosition += 10;
         $defTitle = ATOUR_SECTION_TITLES[$key] ?? (string) ($sections[$key]['title'] ?? $key);
         $html = (string) ($sections[$key]['html'] ?? '');
         $tpl = ADM_SECTION_TEMPLATES[$key] ?? '';
-        $h .= '<div data-section="' . adm_e($key) . '"><div class="sec-head"><b>' . adm_e($defTitle) . '</b>'
-            . '<input type="text" name="section_title[' . adm_e($key) . ']" value="' . adm_e((string) ($sections[$key]['title'] ?? $defTitle)) . '" aria-label="Название вкладки на сайте" title="Название вкладки на сайте">'
-            . ($tpl !== '' ? '<button type="button" class="btn g sm" data-tpl="' . adm_e($tpl) . '"' . (trim($html) !== '' ? ' hidden' : '') . '>Вставить шаблон</button>' : '')
-            . (isset(ADM_SECTION_HINTS[$key]) ? '<span class="hint">' . adm_e(ADM_SECTION_HINTS[$key]) . '</span>' : '') . '</div>'
-            . adm_html('section[' . $key . ']', $html, '', $key === 'description' ? 12 : 6) . '</div>';
+        $sectionHint = $key === 'residence' && $id > 0 && function_exists('at_is_tour_group') && at_is_tour_group($id)
+            ? 'На сайте этот раздел показывает список лагерей комплекса. Их описание редактируется в блоке «Лагеря комплекса» выше. Текст ниже сохраняется, но не выводится.'
+            : (ADM_SECTION_HINTS[$key] ?? '');
+        $title = (string) ($sectionTitles[$key] ?? $sections[$key]['title'] ?? $defTitle);
+        $h .= '<div class="tour-section-editor" data-section="' . adm_e($key) . '">'
+            . adm_section_header($key, $title, $sectionPosition, $sectionHint)
+            . ($key === 'programm' ? '<div data-programme-days-scope><input type="hidden" name="programme_days_hash" value="' . adm_e($t['_programme_days_hash'] ?? hash('sha256', $id > 0 ? at_setting('tour.programmeDays.' . $id) : '')) . '">' . adm_programme_days_editor(at_programme_days_config($t, $html)) . '<div data-programme-days-normal>' . adm_html('section[' . $key . ']', $html, '', 6) . '</div></div>'
+                : (at_camp_section_key($key) === 'transfer' ? adm_transfer_fields_editor($key, $html) : adm_html('section[' . $key . ']', $html, '', $key === 'description' ? 12 : 6))) . '</div>';
     }
     $h .= '</section>';
 
@@ -800,14 +940,14 @@ function adm_tour_form(array $t, array $errors): string
         $h .= '<label class="' . ($status === $k ? 'on' : '') . '"><span><input type="radio" name="status" value="' . $k . '"' . ($status === $k ? ' checked' : '') . '> ' . $label . '</span><small>' . $hint . '</small></label>';
     }
     $h .= '</div><div style="margin:14px 0">' . adm_checkbox('is_best', (bool) ($t['is_best'] ?? 0), '★ Лучшее предложение (блок на главной)') . adm_checkbox('is_hit', (bool) ($t['is_hit'] ?? 0), '🔥 Хит продаж') . '</div>'
-        . '<div class="grid2">' . adm_input('sort_order', $t['sort_order'] ?? 0, 'Порядок в каталоге', ['type' => 'number'], 'меньше — выше')
+        . '<div class="grid2">' . adm_input('sort_order', $t['sort_order'] ?? 0, 'Порядок в каталоге', ['type' => 'number'], 'меньше — выше; при одинаковых числах сначала лучшие, затем созданные раньше. Применяется при сортировке «По порядку в каталоге».')
         . adm_input('slug', $t['slug'] ?? '', 'URL (slug)', [], 'пусто — из названия; менять осторожно: старый адрес перестанет работать') . '</div>'
         . adm_textarea('internal_note', $t['internal_note'] ?? '', 'Заметка для менеджеров', ['rows' => 3, 'placeholder' => 'Контакты лагеря, условия комиссии, что уточнить…'], 'на сайте не видна') . '</div>'
         . '<div><h2>SEO</h2>' . adm_input('seo_title', $t['seo_title'] ?? '', 'Title страницы', [], '{year} — сохранённый год тура или год каталога из настроек; пусто — название тура')
         . adm_textarea('meta_description', $t['meta_description'] ?? '', 'Meta description', ['rows' => 3], 'пусто — краткое описание')
         . adm_input('meta_keywords', $t['meta_keywords'] ?? '', 'Keywords') . '</div></div></section>';
 
-    $h .= '<div class="row" style="margin-top:4px"><button class="btn">' . ($id > 0 ? 'Сохранить' : 'Создать тур') . '</button><button type="button" class="btn g" data-tab-next>Далее →</button></div></form>';
+    $h .= '<div class="row" style="margin-top:4px"><button class="btn">' . ($id > 0 ? 'Сохранить' : 'Создать тур') . '</button><button type="button" class="btn g" data-tab-next>Далее →</button></div><input type="hidden" name="tour_complete" value="1"></form>';
     if ($id > 0) {
         $h .= '<div style="margin-top:12px">' . adm_delete_form(['id' => $id], 'Удалить тур', 'Удалить тур вместе со сменами, фото и вкладками? Обычно достаточно отправить его в архив.') . '</div>';
     }

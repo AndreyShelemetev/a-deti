@@ -6,6 +6,11 @@
 .secrets
 .deploy
 backups
+snapshots
+.recovery
+*.age
+*.sql.zip
+*.sql.tar.gz
 var
 *.sql
 *.sql.gz

@@ -101,7 +101,7 @@ assert_eq "$(http_status /tour/)" 200
 assert_eq "$(http_status /assets/style.css)" 200
 assert_eq "$(http_status /site-admin)" 200
 grep -q 'Вход в управление сайтом' "$TEMP_DIR/http-body"
-for path in /data/seed.json /inc/init.php /db.php.example /.env /compose.yaml /Dockerfile /ops/common.sh /tests/deployment.sh; do
+for path in /data/seed.json /inc/init.php /db.php.example /.env /compose.yaml /Dockerfile /ops/common.sh /tests/deployment.sh /snapshots/backup.tar.gz.age /backup.tar.gz.age /var/lead-files/test.bin; do
     CODE=$(http_status "$path")
     [[ "$CODE" == 403 || "$CODE" == 404 ]] || { echo "Private file accessible: $path ($CODE)" >&2; exit 1; }
 done
@@ -158,7 +158,7 @@ if console migrate; then
     echo 'Migration unexpectedly accepted a future schema version.' >&2; exit 1
 fi
 assert_eq "$(http_status /healthz.php)" 503
-query 'db()->exec("UPDATE atour_settings SET v=\"9\" WHERE k=\"schema_version\"");'
+query 'db()->prepare("UPDATE atour_settings SET v=? WHERE k=\"schema_version\"")->execute([(string)ATOUR_SCHEMA_VERSION]);'
 assert_eq "$(snapshot)" "$BEFORE"
 # An intentionally empty restored catalog is content too; web/CLI must not reseed it.
 query 'db()->exec("DELETE FROM tours");'

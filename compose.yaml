@@ -40,6 +40,8 @@ services:
         condition: service_healthy
     volumes:
       - sessions:/var/lib/php/sessions
+      - uploads:/var/www/html/uploads
+      - lead_files:/var/www/html/var/lead-files
 
   proxy:
     image: caddy:2-alpine
@@ -75,5 +77,7 @@ secrets:
 volumes:
   database:
   sessions:
+  uploads:
+  lead_files:
   certificates:
   caddy_config:

@@ -13,6 +13,8 @@ function at_source_refresh_target(string $host, int $project): bool
 
 function at_source_refresh_allowed(): bool
 {
+    // Самостоятельная копия использует восстановленную БД, а не платформенный снимок.
+    if (getenv('AT_STANDALONE') === '1') return false;
     // Изолированные CLI-проверки не подключают служебный runtime платформы.
     if (PHP_SAPI === 'cli' && !function_exists('sg_project_id')) return true;
     return function_exists('sg_project_id')
@@ -104,7 +106,8 @@ function at_source_refresh_plan(PDO $pdo, array $manifest, bool $lock = false): 
     if ($lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $sql .= ' FOR UPDATE';
     $existing = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     $bySlug = array_column($existing, null, 'slug');
-    $used = []; $plan = []; $redirects = [];
+    $used = []; $plan = []; $redirects = []; $protected = [];
+    $groups = $pdo->query("SELECT k,v FROM atour_settings WHERE k LIKE 'tour.group.%'")->fetchAll(PDO::FETCH_KEY_PAIR);
     $redirectSql = 'SELECT * FROM redirects';
     if ($lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') $redirectSql .= ' FOR UPDATE';
     $existingRedirects = array_column($pdo->query($redirectSql)->fetchAll(PDO::FETCH_ASSOC), null, 'from_path');
@@ -119,6 +122,10 @@ function at_source_refresh_plan(PDO $pdo, array $manifest, bool $lock = false): 
         if (isset($tour['matchSlug']) && $old === null) throw new RuntimeException('Не найден тур для обновления: ' . $slug);
         if ($old !== null && isset($used[(int) $old['id']])) throw new RuntimeException('Две исходные страницы соответствуют одному туру: ' . $slug);
         if ($old !== null) $used[(int) $old['id']] = true;
+        if ($old !== null && (string) ($groups['tour.group.' . (int) $old['id']] ?? '') === '1') {
+            $protected[] = ['id' => (int) $old['id'], 'slug' => (string) $old['slug'], 'title' => (string) $old['title']];
+            continue; // Preserve the entire owner-edited group, including child-owned parent shift IDs.
+        }
         if ($old !== null && $old['slug'] !== $tour['slug']) {
             if (isset($bySlug[$tour['slug']])) throw new RuntimeException('Адрес источника занят другим туром: ' . $tour['slug']);
             $from = '/tour/' . $tour['slug'] . '/'; $to = '/tour/' . $old['slug'] . '/';
@@ -130,7 +137,7 @@ function at_source_refresh_plan(PDO $pdo, array $manifest, bool $lock = false): 
         }
         $plan[] = ['source' => $tour, 'old' => $old];
     }
-    return ['items' => $plan, 'existing' => count($used), 'new' => count($plan) - count($used), 'untouched' => count($existing) - count($used), 'redirects' => $redirects];
+    return ['items' => $plan, 'existing' => count($used) - count($protected), 'new' => count($plan) - count($used) + count($protected), 'untouched' => count($existing) - count($used) + count($protected), 'redirects' => $redirects, 'protected_groups' => $protected];
 }
 
 /** Полные прежние строки для восстановления; персональные заявки и отзывы не затрагиваются. */
@@ -236,7 +243,7 @@ function at_source_refresh_apply(PDO $pdo, array $manifest, string $expectedHash
             unset($redirect['old']);
             at_source_refresh_insert($pdo, 'redirects', $redirect); $addedRedirects++;
         }
-        $result = ['hash' => $expectedHash, 'updated' => $plan['existing'], 'added' => $plan['new'], 'untouched' => $plan['untouched'], 'redirects' => $addedRedirects, 'appliedAt' => gmdate(DATE_ATOM)];
+        $result = ['hash' => $expectedHash, 'updated' => $plan['existing'], 'added' => $plan['new'], 'untouched' => $plan['untouched'], 'redirects' => $addedRedirects, 'protected_groups' => $plan['protected_groups'], 'appliedAt' => gmdate(DATE_ATOM)];
         at_source_refresh_insert($pdo, 'atour_settings', ['k' => at_source_refresh_marker($expectedHash), 'v' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
         $pdo->commit();
         return $result;

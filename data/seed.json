@@ -4171,7 +4171,7 @@
    ]
   },
   {
-   "slug": "vdts-orlyenok-leto-2026-god",
+   "slug": "vdts-orlyenok",
    "legacyId": 213,
    "title": "ВДЦ «ОРЛЁНОК». Лето 2026 год",
    "seoTitle": "ВДЦ «ОРЛЁНОК». Лето {year} год, лето {year} г., Россия, Краснодарский",
@@ -7279,7 +7279,7 @@
   {
    "placement": "HERO",
    "image": "/uploads/iblock/238/jkeht7qglvhkhdvwxz8mb7p0vuzo6zhn.webp",
-   "href": "/tour/vserossiyskiy-detskiy-tsentr-orlenok/",
+   "href": "/tour/vdts-orlyenok/",
    "sortOrder": 1
   },
   {
@@ -7645,7 +7645,7 @@
   },
   {
    "from": "/tour/vserossiyskiy-detskiy-tsentr-orlenok/",
-   "to": "/tour/"
+   "to": "/tour/vdts-orlyenok/"
   },
   {
    "from": "/tour/zimniy-ekspress-k-dedu-morozu-velikiy-ustug-2-5-yanvarya/",

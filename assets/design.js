@@ -9,7 +9,8 @@
   });
   document.querySelectorAll('.page-tour-modern #tour-section-programm').forEach(function (section) {
     var row = section.querySelector('.camp-section-row, .camp-section-full');
-    if (!row) return;
+    // Карточные программы сохраняют общий нижний ряд; обычный текст — колонки как у других разделов.
+    if (!row || !row.querySelector('.info-grid, .duo, .program-grid, .points')) return;
     row.classList.add('camp-section-row--program');
     var photo = Array.from(row.children).find(function (element) { return element.classList.contains('camp-section-image'); });
     if (photo && row.firstElementChild !== photo) row.insertBefore(photo, row.firstElementChild);
