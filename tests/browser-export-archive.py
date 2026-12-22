@@ -23,14 +23,26 @@ DRIVER = r'''
 require $argv[1];
 $mode=$argv[2];$root=$argv[3];
 if($mode==='inventory') {echo json_encode(at_site_export_inventory($root),JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);exit;}
+$compressionLevel=isset($argv[4])?(int)$argv[4]:1;
+if($mode==='invalid-compression') {
+    try {new AtSiteExportArchive(static function(string $bytes):void{},$compressionLevel);echo json_encode(['rejected'=>false]);}
+    catch(Throwable $error) {echo json_encode(['rejected'=>true]);}
+    exit;
+}
 $changed=false;
 $out=static function(string $bytes)use($mode,$root,&$changed):void{
     echo $bytes;
     if($mode==='mutate'&&!$changed){$changed=true;file_put_contents($root.'/source.bin','changed-during-stream');}
     if($mode==='output-error') throw new RuntimeException('fixture output failed');
 };
-$writer=new AtSiteExportArchive($out);
+$writer=new AtSiteExportArchive($out,$compressionLevel);
 try {
+    if($mode==='jailed') {
+        $inventory=at_site_export_inventory($root);
+        foreach($inventory['directories'] as $directory) $writer->addDirectory('files/'.$directory);
+        foreach($inventory['files'] as $relative=>$file) $writer->addFile('files/'.$relative,$file['path'],$file['bytes'],$file['sha256']);
+        $writer->finish();exit;
+    }
     if($mode==='valid') {
         $writer->addDirectory('files');$writer->addDirectory('files/var');$writer->addDirectory('files/var/lead-files');
         $writer->addDirectory('files/папка');$writer->addDirectory('files/empty');
@@ -76,8 +88,13 @@ def check(value, why):
     CHECKS += 1
 
 
-def run(mode: str, fixture: Path, output: Path | None = None):
-    args = [PHP, '-d', 'auto_prepend_file=', '-d', 'memory_limit=24M', '-r', DRIVER, str(SOURCE), mode, str(fixture)]
+def run(mode: str, fixture: Path, output: Path | None = None, *, compression_level: int | None = None, jailed: bool = False):
+    args = [PHP, '-d', 'auto_prepend_file=', '-d', 'memory_limit=24M']
+    if jailed:
+        args += ['-d', 'open_basedir=' + os.pathsep.join((str(fixture), str(SOURCE.parent))), '-d', 'display_errors=stderr', '-d', 'error_reporting=-1', '-d', 'log_errors=0']
+    args += ['-r', DRIVER, str(SOURCE), mode, str(fixture)]
+    if compression_level is not None:
+        args.append(str(compression_level))
     if output is None:
         return subprocess.run(args, check=False, capture_output=True)
     with output.open('xb') as archive:
@@ -127,6 +144,30 @@ def main():
                 check('path' not in members[ustar_path].pax_headers, 'A fitting USTAR prefix/name does not need PAX')
                 metadata = json.load(archive.extractfile('meta.json'))
                 check(metadata['db_sha256'] == hashlib.sha256(expected['db.sql']).hexdigest(), 'The tar can carry a compatible SQL completion manifest')
+            stored_output = fixture / 'stored.tar.gz'
+            stored_result = run('valid', fixture, stored_output, compression_level=0)
+            check(stored_result.returncode == 0 and json.loads(stored_result.stderr)['ok'], 'Level 0 finishes a valid gzip/tar stream')
+            check(stored_output.stat().st_size > len(binary), 'Level 0 stores source data without compression work')
+            check(gzip.decompress(stored_output.read_bytes()).endswith(b'\0' * 1024), 'Level 0 has a verified gzip trailer and tar end blocks')
+            with tarfile.open(stored_output, 'r:gz') as archive:
+                check(all(archive.extractfile(path).read() == data for path, data in expected.items()), 'Level 0 preserves all binary, Unicode, long-name and SQL bytes')
+            for level in (-1, 2):
+                result = run('invalid-compression', fixture, compression_level=level)
+                check(result.returncode == 0 and json.loads(result.stdout)['rejected'] and result.stderr == b'', 'Unsupported compression level is rejected cleanly: ' + str(level))
+
+            # Production PHP-FPM allows the site and helper, not their /var or /Users ancestors.
+            # No warning may corrupt the authenticated download or fill the FPM error log.
+            jail = fixture / 'jail'; jail.mkdir()
+            jail_expected = {'uploads/nested/photo.bin': binary, 'db.php': b'fixture config', 'var/lead-files/request.bin': b'fixture attachment'}
+            for relative, data in jail_expected.items():
+                target = jail / relative; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(data)
+            jailed_output = fixture / 'jailed.tar.gz'
+            result = run('jailed', jail, jailed_output, jailed=True)
+            check(result.returncode == 0, 'Actual PHP open_basedir permits a complete nested source capture')
+            check(result.stderr == b'', 'Actual PHP open_basedir capture emits no warnings to stderr')
+            check(gzip.decompress(jailed_output.read_bytes()).endswith(b'\0' * 1024), 'Jailed stream has a complete verified gzip trailer')
+            with tarfile.open(jailed_output, 'r:gz') as archive:
+                check(all(archive.extractfile('files/' + path).read() == data for path, data in jail_expected.items()), 'Independent parser recovers every jailed source byte')
             large = fixture / 'large.bin'
             with large.open('wb') as stream:
                 for _ in range(48):

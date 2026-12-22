@@ -40,6 +40,7 @@ jobs:
           python3 ops/snapshot-validate.py --self-test
           python3 tests/browser-export-archive.py
           python3 tests/browser-export-assembly.py
+          python3 tests/browser-export-download.py
           docker run --rm --entrypoint php a-deti:local ops/snapshot-volumes.php --self-test
           # This isolated test supplies a read-only SQLite db() and loads bootstrap itself.
           docker run --rm --entrypoint php a-deti:local -d auto_prepend_file= tests/standalone-seo.php

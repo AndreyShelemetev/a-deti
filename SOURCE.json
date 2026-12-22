@@ -7,18 +7,21 @@
   "live_url": "https://a-deti.ru",
   "release_marker": "https://a-deti.ru/assets/gdesite-release.json",
   "observed_deployed_at": "2026-12-22T08:53:54+00:00",
-  "prepared_at": "2026-12-22T11:25:01.407277+00:00",
+  "prepared_at": "2026-12-22T16:36:47.331126+00:00",
   "database_exported": false,
   "live_worktree_exported": false,
-  "full_snapshot_status": "browser_export_prepared_awaiting_deployment_and_site_login",
-  "browser_export_source_commit": "73c56d409c4d0c80b43a1d3002fee1706128265b",
-  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/749",
+  "full_snapshot_status": "awaiting_verified_https_capture",
+  "browser_export_source_commit": "15d5a7263c0e39a386955bb89446e138e9924223",
+  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/750",
   "export_blocker": {
     "authenticated_access_verified": true,
     "source_free_gb_reported": 1.19,
     "source_required_gb_reported": 2.13,
     "latest_available_backup": "2026-11-25.tar.gz",
-    "latest_available_backup_is_current": false
+    "latest_available_backup_is_current": false,
+    "ssh_access_available": false,
+    "previous_capture_complete": false,
+    "owner_terminal_step_required": true
   },
   "standalone_schema_version": 10,
   "standalone_adaptations": [
@@ -27,5 +30,7 @@
     "Portable PHP/Apache/MariaDB/Caddy configuration and persistent uploads/lead_files volumes.",
     "Encrypted age snapshot import into an empty database; private recovery key stored outside Git."
   ],
-  "preserved_legacy_uploads": 463
+  "preserved_legacy_uploads": 463,
+  "browser_export_initial_pull_request": "https://github.com/hitechinvest/sitegen/pull/749",
+  "browser_export_transport": "native_admin_authenticated_https_with_local_recompression"
 }

@@ -76,6 +76,8 @@ function adm_full_export_download(): never
     $streamStarted = false;
     try {
         @set_time_limit(0);
+        // An admin-level execution limit cannot be changed here; stored gzip blocks avoid compression CPU.
+        $compressionLevel = (int) ini_get('max_execution_time') > 0 ? 0 : 1;
         // Inventory hashing can be lengthy too; authorization above has already read the session.
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
         if (!function_exists('deflate_init')) throw new RuntimeException('На сервере требуется расширение zlib.');
@@ -101,7 +103,7 @@ function adm_full_export_download(): never
             echo $bytes;
             flush();
             if (connection_aborted()) throw new RuntimeException('Скачивание прервано.');
-        });
+        }, $compressionLevel);
         $parts = [];
         $sqlHash = hash_init('sha256');
         $sqlBytes = 0;
@@ -155,7 +157,7 @@ function adm_full_export_download(): never
         $database['bytes'] = $sqlBytes;
         $database['sha256'] = hash_final($sqlHash);
         $manifest = ['format' => 'atour-browser-export-v1', 'complete' => true] + $source + [
-            'captured_at' => $started, 'completed_at' => gmdate('c'),
+            'captured_at' => $started, 'completed_at' => gmdate('c'), 'compression_level' => $compressionLevel,
             'database' => $database, 'files' => $files, 'private_lead_files' => 'complete',
             'excluded' => $inventory['skipped'],
         ];
@@ -180,5 +182,6 @@ function adm_full_export_card(): string
     return '<div class="card"><h2>Полная копия для переноса сайта</h2>'
         . '<p>Скачайте текущую базу, фотографии, документы, заявки, настройки и файлы сайта. Копия передаётся сразу в браузер; большой временный архив на сервере не создаётся.</p>'
         . '<p class="muted">Файл содержит персональные данные и служебные настройки. Храните его в закрытом месте; для публикации в GitHub используйте шифрование. Во время скачивания не редактируйте сайт. Если скачивание прервалось, повторите его.</p>'
+        . '<p class="muted">На хостинге с жёстким лимитом времени файл передаётся без сжатия и занимает больше места.</p>'
         . adm_form_open('full_export') . '<button class="btn">Скачать полную копию сайта</button></form></div>';
 }

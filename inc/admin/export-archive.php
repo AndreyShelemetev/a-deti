@@ -16,15 +16,12 @@ function at_site_export_source_stat(string $path): array
 {
     if ($path === '' || $path[0] !== '/' || str_contains($path, '\\') || preg_match('~[\x00-\x1f\x7f]~', $path)) throw new RuntimeException('Экспорт требует внутренний абсолютный путь файла.');
     foreach (explode('/', substr($path, 1)) as $part) if ($part === '' || $part === '.' || $part === '..') throw new RuntimeException('Некорректный внутренний путь файла экспорта.');
-    $current = $path;
-    while ($current !== '/' && $current !== '.') {
-        clearstatcache(true, $current);
-        if (is_link($current)) throw new RuntimeException('Ссылки в файлах экспорта запрещены.');
-        $current = dirname($current);
-    }
     clearstatcache(true, $path);
+    // Resolving a canonical path rejects links in any component without probing
+    // ancestors outside this site's open_basedir jail (such as /var/www).
+    if (@realpath($path) !== $path) throw new RuntimeException('Путь файла экспорта не является каноническим или недоступен.');
     $stat = @lstat($path);
-    if (!is_array($stat) || ($stat['mode'] & 0170000) !== 0100000 || $stat['size'] < 0) throw new RuntimeException('Файл экспорта отсутствует или не является обычным файлом.');
+    if (!is_array($stat) || @is_link($path) || ($stat['mode'] & 0170000) !== 0100000 || $stat['size'] < 0) throw new RuntimeException('Файл экспорта отсутствует или не является обычным файлом.');
     return $stat;
 }
 
@@ -112,11 +109,12 @@ final class AtSiteExportArchive
     private int $paxSequence = 0;
     private int $timestamp;
 
-    public function __construct(callable $output)
+    public function __construct(callable $output, int $compressionLevel = 1)
     {
+        if ($compressionLevel !== 0 && $compressionLevel !== 1) throw new RuntimeException('Поддерживается уровень сжатия экспорта 0 или 1.');
         if (!function_exists('deflate_init')) throw new RuntimeException('Для экспорта требуется расширение zlib.');
         $this->output = Closure::fromCallable($output);
-        $this->gzip = deflate_init(ZLIB_ENCODING_GZIP, ['level'=>1]);
+        $this->gzip = deflate_init(ZLIB_ENCODING_GZIP, ['level'=>$compressionLevel]);
         if ($this->gzip === false) throw new RuntimeException('Не удалось начать gzip-экспорт.');
         $this->timestamp = time();
     }
