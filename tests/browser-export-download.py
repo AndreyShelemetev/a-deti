@@ -182,7 +182,8 @@ class BrowserExportDownloadTests(unittest.TestCase):
 
     def download(self, *, password=PASSWORD, timeout=3, destination=None, trusted=True):
         with contextlib.redirect_stdout(self.stdout), contextlib.redirect_stderr(self.stderr):
-            kwargs = {'_context': self.context} if trusted else {}
+            kwargs = {'_legacy': True}
+            if trusted: kwargs['_context']=self.context
             return CLIENT.download(self.server.base, LOGIN, password, destination or self.destination, 511, timeout, **kwargs)
 
     def assert_no_publication(self):

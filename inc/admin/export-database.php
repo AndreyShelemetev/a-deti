@@ -88,14 +88,32 @@ function at_admin_export_db_privileges(PDO $pdo, string $database): void
     throw new RuntimeException('Schema-wide direct privileges are required to attest complete object visibility.');
 }
 
+/** A deferred BLOB must have an unambiguous lossless row address for later authenticated reads. */
+function at_admin_export_db_blob_primary(PDO $pdo, string $database, string $table, array $columns): string
+{
+    $query = $pdo->prepare("SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=? AND TABLE_NAME=? AND CONSTRAINT_NAME='PRIMARY' ORDER BY ORDINAL_POSITION");
+    $query->execute([$database, $table]);
+    $keys = $query->fetchAll(PDO::FETCH_COLUMN);
+    $query->closeCursor();
+    if (count($keys) === 1) {
+        foreach ($columns as $column) {
+            if ($column['COLUMN_NAME'] === $keys[0] && !$column['generated']
+                && in_array(strtolower((string) $column['DATA_TYPE']), ['tinyint','smallint','mediumint','int','integer','bigint'], true)) return (string) $keys[0];
+        }
+    }
+    throw new RuntimeException('External BLOB export requires a single non-generated integer primary key.');
+}
+
 /**
  * $emit receives a continuous SQL byte stream in pieces no larger than 8 MiB.
  * A large INSERT can span several callback calls. The caller must not mark an
  * archive complete if this function throws. No source table or schema is written.
+ * With $externalBlobs, non-NULL BLOBs are three-byte X'' placeholders addressed
+ * by absolute byte offsets. This template MUST be hydrated before SQL import.
  *
- * @return array{database:string,table_count:int,total_rows:int,tables:array,private_lead_files:array}
+ * @return array{database:string,table_count:int,total_rows:int,tables:array,private_lead_files:array,external_blobs?:array}
  */
-function at_admin_export_database(PDO $pdo, callable $emit): array
+function at_admin_export_database(PDO $pdo, callable $emit, bool $externalBlobs = false): array
 {
     if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') throw new RuntimeException('A MySQL PDO connection is required.');
     if ($pdo->inTransaction()) throw new RuntimeException('Export requires a dedicated connection without an active transaction.');
@@ -107,9 +125,11 @@ function at_admin_export_database(PDO $pdo, callable $emit): array
     catch (PDOException $error) { $isolation = (string) $pdo->query('SELECT @@SESSION.tx_isolation')->fetchColumn(); }
     $buffered = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
     $stringified = $pdo->getAttribute(PDO::ATTR_STRINGIFY_FETCHES);
-    $started = false; $buffer = '';
-    $write = static function (string $fragment) use ($emit, &$buffer): void {
+    $started = false; $buffer = ''; $position = 0;
+    $write = static function (string $fragment) use ($emit, &$buffer, &$position): void {
         $offset = 0; $length = strlen($fragment);
+        if ($length > PHP_INT_MAX - $position) throw new RuntimeException('SQL export byte offsets exceed the supported integer range.');
+        $position += $length;
         while ($offset < $length) {
             $take = min(AT_ADMIN_EXPORT_DB_CHUNK - strlen($buffer), $length - $offset);
             $buffer .= substr($fragment, $offset, $take); $offset += $take;
@@ -123,8 +143,18 @@ function at_admin_export_database(PDO $pdo, callable $emit): array
         $pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
         $started = true;
         $schema = at_admin_export_db_schema($pdo, $database);
+        $blobColumns = []; $blobPrimaries = [];
+        if ($externalBlobs) {
+            foreach ($schema as $table => $definition) {
+                foreach ($definition['columns'] as $column) {
+                    if (!$column['generated'] && in_array(strtolower((string) $column['DATA_TYPE']), ['tinyblob','blob','mediumblob','longblob'], true)) $blobColumns[$table][$column['COLUMN_NAME']] = true;
+                }
+                if (isset($blobColumns[$table])) $blobPrimaries[$table] = at_admin_export_db_blob_primary($pdo, $database, $table, $definition['columns']);
+            }
+        }
         $result = ['database'=>$database, 'table_count'=>count($schema), 'total_rows'=>0, 'tables'=>[],
             'private_lead_files'=>['table_present'=>isset($schema['lead_files']), 'count'=>0, 'references'=>[]]];
+        if ($externalBlobs) $result['external_blobs'] = [];
         $write("-- Read-only application table snapshot\nSET @AT_OLD_SQL_MODE=@@SQL_MODE;\nSET @AT_OLD_TIME_ZONE=@@TIME_ZONE;\nSET @AT_OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS;\nSET NAMES utf8mb4;\nSET TIME_ZONE='+00:00';\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\nSET FOREIGN_KEY_CHECKS=0;\n");
         foreach ($schema as $table => $definition) {
             $ident = at_admin_export_db_ident($table);
@@ -137,7 +167,9 @@ function at_admin_export_database(PDO $pdo, callable $emit): array
                 $name = at_admin_export_db_ident($column['COLUMN_NAME']);
                 // Force server-side text representation: PDO's native DOUBLE->PHP
                 // float->string conversion can otherwise discard significant digits.
-                $select[] = ($column['binary'] ? 'HEX(' . $name . ')' : 'CAST(' . $name . ' AS CHAR CHARACTER SET utf8mb4)') . ' AS ' . $name;
+                $select[] = (isset($blobColumns[$table][$column['COLUMN_NAME']])
+                    ? "CONCAT(OCTET_LENGTH(" . $name . "),':',LOWER(SHA2(" . $name . ',256)))'
+                    : ($column['binary'] ? 'HEX(' . $name . ')' : 'CAST(' . $name . ' AS CHAR CHARACTER SET utf8mb4)')) . ' AS ' . $name;
             }
             $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
             $pdo->setAttribute(PDO::ATTR_STRINGIFY_FETCHES, true);
@@ -145,6 +177,8 @@ function at_admin_export_database(PDO $pdo, callable $emit): array
             $rows = 0;
             try {
                 while (($row = $query->fetch(PDO::FETCH_ASSOC)) !== false) {
+                    $primary = $blobPrimaries[$table] ?? null;
+                    if ($primary !== null && (!is_string($row[$primary]) || !preg_match('~^-?(?:0|[1-9][0-9]*)$~D', $row[$primary]))) throw new RuntimeException('An external BLOB primary key was not fetched losslessly as an integer string.');
                     if ($table === 'lead_files') {
                         $path = $row['path']; $size = $row['size'];
                         if (!is_string($path) || $path === '' || !is_string($size) || !ctype_digit($size) || strlen($size) > strlen((string) PHP_INT_MAX) || (strlen($size) === strlen((string) PHP_INT_MAX) && strcmp($size, (string) PHP_INT_MAX) > 0)) throw new RuntimeException('A lead attachment has an invalid path or size.');
@@ -156,7 +190,15 @@ function at_admin_export_database(PDO $pdo, callable $emit): array
                         $value = $row[$column['COLUMN_NAME']];
                         if ($value === null) { $write('NULL'); continue; }
                         if (!is_string($value)) throw new RuntimeException('A database value was not fetched losslessly as a string.');
-                        if ($column['binary']) {
+                        if (isset($blobColumns[$table][$column['COLUMN_NAME']])) {
+                            if (!preg_match('~^(0|[1-9][0-9]*):([a-f0-9]{64})$~D', $value, $blob)
+                                || strlen($blob[1]) > strlen((string) PHP_INT_MAX)
+                                || (strlen($blob[1]) === strlen((string) PHP_INT_MAX) && strcmp($blob[1], (string) PHP_INT_MAX) > 0)) throw new RuntimeException('An external BLOB has invalid byte-length or digest metadata.');
+                            $result['external_blobs'][] = ['table'=>$table, 'column'=>$column['COLUMN_NAME'],
+                                'primary_key'=>['name'=>$primary, 'value'=>$row[$primary]], 'offset'=>$position,
+                                'bytes'=>(int) $blob[1], 'sha256'=>$blob[2]];
+                            $write("X''");
+                        } elseif ($column['binary']) {
                             if (!ctype_xdigit($value) && $value !== '') throw new RuntimeException('A binary database value could not be represented losslessly.');
                             $hex = strlen($value) % 2 ? '0' . $value : $value;
                             $write("X'" . $hex . "'");

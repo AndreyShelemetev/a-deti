@@ -6,6 +6,7 @@ import getpass
 import gzip
 from html.parser import HTMLParser
 import http.cookiejar
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -34,13 +35,15 @@ class CaptureError(ValueError):
 
 class _LocalGzipWriter:
     """Recompress one verified gzip member without buffering its uncompressed tar."""
-    def __init__(self, output):
+    def __init__(self, output, *, max_network=None, max_uncompressed=None):
         self.output=output
         self.decoder=zlib.decompressobj(wbits=31)
         self.encoder=zlib.compressobj(level=1,wbits=31)
         self.downloaded_bytes=0
         self.uncompressed_bytes=0
         self.saved_bytes=0
+        self.max_network=MAX_NETWORK_BYTES if max_network is None else max_network
+        self.max_uncompressed=MAX_UNCOMPRESSED_BYTES if max_uncompressed is None else max_uncompressed
 
     def _save(self, block):
         if block:
@@ -49,7 +52,7 @@ class _LocalGzipWriter:
 
     def feed(self, chunk):
         self.downloaded_bytes+=len(chunk)
-        if self.downloaded_bytes>MAX_NETWORK_BYTES:
+        if self.downloaded_bytes>self.max_network:
             raise CaptureError('Копия превысила защитный предел 16 ГиБ сети.')
         if self.decoder.eof and chunk:
             raise CaptureError('В копии обнаружены лишние данные после gzip.')
@@ -63,7 +66,7 @@ class _LocalGzipWriter:
             if self.decoder.unused_data:
                 raise CaptureError('В копии обнаружены лишние данные после gzip.')
             self.uncompressed_bytes+=len(plain)
-            if self.uncompressed_bytes>MAX_UNCOMPRESSED_BYTES:
+            if self.uncompressed_bytes>self.max_uncompressed:
                 raise CaptureError('Распакованная копия превысила защитный предел 20 ГиБ.')
             if plain:
                 self._save(self.encoder.compress(plain))
@@ -120,14 +123,18 @@ def verify_capture(path:Path, project:int):
             raise CaptureError('Копия не завершена или относится к другому проекту.')
     return {'project_id':project,'source_commit':metadata.get('source_commit'),'table_count':metadata.get('database',{}).get('table_count'),'files':len(metadata.get('files',[]))}
 
-def download(base, login, password, destination, project=511, timeout=120, *, _context=None):
-    base=origin(base)
+def _destination(destination):
     destination=Path(destination).expanduser().resolve()
     repository=Path(__file__).resolve().parents[1]
     if destination==repository or repository in destination.parents:
         raise CaptureError('Сохраняйте персональные данные вне репозитория.')
     if destination.exists(): raise CaptureError('Итоговый файл уже существует. Выберите новое имя.')
     destination.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    return destination
+
+def _login_session(base, login, password, timeout, context):
+    base=origin(base)
+    _context=context
     context=_context if _context is not None else ssl.create_default_context(cafile='/etc/ssl/cert.pem' if Path('/etc/ssl/cert.pem').is_file() else None)
     parsed=urllib.parse.urlsplit(base)
     opener=urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),SameOriginRedirect((parsed.scheme,parsed.netloc)),urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -143,7 +150,12 @@ def download(base, login, password, destination, project=511, timeout=120, *, _c
     parser=CsrfParser(); parser.feed(page)
     if not parser.tokens or 'Скачать полную копию сайта' not in page or 'Вход в управление сайтом' in page:
         raise CaptureError('Вход не подтверждён. Проверьте пароль и наличие обновления экспорта в админке.')
-    body=urllib.parse.urlencode({'action':'full_export','csrf':parser.tokens[0]}).encode()
+    return base,opener,url,parser.tokens[0]
+
+def _download_legacy(base, login, password, destination, project=511, timeout=120, *, _context=None):
+    destination=_destination(destination)
+    base,opener,url,csrf=_login_session(base,login,password,timeout,_context)
+    body=urllib.parse.urlencode({'action':'full_export','csrf':csrf}).encode()
     request=urllib.request.Request(url,data=body,headers={'Origin':base,'Referer':url,'Content-Type':'application/x-www-form-urlencoded'},method='POST')
     temporary=None
     try:
@@ -179,6 +191,27 @@ def download(base, login, password, destination, project=511, timeout=120, *, _c
         return {'path':str(destination),'bytes':saved_bytes,'downloaded_bytes':total,**summary}
     finally:
         if temporary is not None: temporary.unlink(missing_ok=True)
+
+_BOUNDED=None
+
+def _bounded_module():
+    global _BOUNDED
+    if _BOUNDED is None:
+        spec=importlib.util.spec_from_file_location('atour_capture_bounded',Path(__file__).with_name('capture-bounded.py'))
+        _BOUNDED=importlib.util.module_from_spec(spec); spec.loader.exec_module(_BOUNDED)
+    return _BOUNDED
+
+def download(base, login, password, destination, project=511, timeout=120, *, _context=None, _legacy=False):
+    # Compatibility is explicit and private; the CLI always uses bounded v2.
+    if _legacy:
+        return _download_legacy(base,login,password,destination,project,timeout,_context=_context)
+    destination=_destination(destination)
+    base,opener,url,csrf=_login_session(base,login,password,timeout,_context)
+    module=_bounded_module()
+    try:
+        return module.download(opener,base,url,csrf,destination,project,timeout,client=globals())
+    except module.BoundedError as error:
+        raise CaptureError(str(error)) from None
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

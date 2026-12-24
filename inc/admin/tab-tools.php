@@ -5,6 +5,10 @@ declare(strict_types=1);
 function adm_tab_tools(): string
 {
     require_once __DIR__ . '/export.php';
+    require_once __DIR__ . '/export-bounded.php';
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array($_POST['action'] ?? '', ['full_export_plan', 'full_export_blob', 'full_export_file'], true)) {
+        adm_bounded_export_download();
+    }
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'full_export') {
         adm_full_export_download();
     }

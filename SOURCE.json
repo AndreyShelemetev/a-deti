@@ -7,12 +7,12 @@
   "live_url": "https://a-deti.ru",
   "release_marker": "https://a-deti.ru/assets/gdesite-release.json",
   "observed_deployed_at": "2026-12-22T08:53:54+00:00",
-  "prepared_at": "2026-12-22T16:36:47.331126+00:00",
+  "prepared_at": "2026-12-24T08:48:21.154639+00:00",
   "database_exported": false,
   "live_worktree_exported": false,
   "full_snapshot_status": "awaiting_verified_https_capture",
-  "browser_export_source_commit": "15d5a7263c0e39a386955bb89446e138e9924223",
-  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/750",
+  "browser_export_source_commit": "5ee32abf513f3eec2d5ed8a6350a188ac2fa3816",
+  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/752",
   "export_blocker": {
     "authenticated_access_verified": true,
     "source_free_gb_reported": 1.19,
@@ -21,7 +21,9 @@
     "latest_available_backup_is_current": false,
     "ssh_access_available": false,
     "previous_capture_complete": false,
-    "owner_terminal_step_required": true
+    "owner_terminal_step_required": true,
+    "source_php_cpu_limit_seconds": 30,
+    "previous_monolithic_capture_complete": false
   },
   "standalone_schema_version": 10,
   "standalone_adaptations": [
@@ -32,5 +34,5 @@
   ],
   "preserved_legacy_uploads": 463,
   "browser_export_initial_pull_request": "https://github.com/hitechinvest/sitegen/pull/749",
-  "browser_export_transport": "native_admin_authenticated_https_with_local_recompression"
+  "browser_export_transport": "native_admin_bounded_https_single_sql_snapshot_and_verified_blob_file_pieces"
 }
