@@ -31,11 +31,14 @@ function adm_full_export_source(string $root): array
     $project = function_exists('sg_project_id') ? (int) sg_project_id() : 0;
     if ($project < 1) $project = (int) ($release['project'] ?? 0);
     // The portable build records the original project in a public, versioned provenance file.
-    if ($project < 1 && getenv('AT_STANDALONE') === '1') {
+    if (getenv('AT_STANDALONE') === '1' && ($project < 1 || !preg_match('~^[a-f0-9]{40}$~D', $commit))) {
         $provenance = $root . '/SOURCE.json';
         if (is_file($provenance) && !is_link($provenance) && filesize($provenance) < 32768) {
             $decoded = json_decode((string) file_get_contents($provenance), true);
-            if (is_array($decoded)) $project = (int) ($decoded['live_project'] ?? 0);
+            if (is_array($decoded)) {
+                if ($project < 1) $project = (int) ($decoded['live_project'] ?? 0);
+                if (!preg_match('~^[a-f0-9]{40}$~D', $commit)) $commit = (string) ($decoded['source_commit'] ?? '');
+            }
         }
     }
     if ($project < 1) throw new RuntimeException('Не удалось определить проект для полной копии.');
@@ -186,4 +189,15 @@ function adm_full_export_card(): string
         . adm_form_open('full_export_plan') . '<button class="btn">Скачать план выгрузки небольшими частями</button></form>'
         . '<p class="muted">План содержит SQL-снимок без тел BLOB и список файлов; сам по себе он ещё не является полной копией. Утилита скачает все части и проверит их перед сборкой.</p>'
         . adm_form_open('full_export') . '<button class="btn">Скачать полную копию сайта</button></form></div>';
+}
+
+function adm_selected_files_export_card(): string
+{
+    return '<div class="card"><h2>Дозагрузка файлов для переноса (до 4 МБ)</h2>'
+        . '<p>Скачайте до 16 выбранных файлов этого сайта одним небольшим архивом. Это дополнение к ранее сохранённому плану переноса, а не полная резервная копия.</p>'
+        . '<p class="muted">Файлы и база на сайте не изменяются. Архив может содержать служебные настройки: храните его в закрытом месте.</p>'
+        . adm_form_open('full_export_files')
+        . '<label for="atour-export-selected-paths">Пути файлов (по одному в строке)</label>'
+        . '<textarea id="atour-export-selected-paths" name="paths" rows="8" maxlength="65536" required placeholder="assets/design/logo.svg&#10;uploads/photo.jpg"></textarea>'
+        . '<button class="btn">Скачать выбранные файлы</button></form></div>';
 }

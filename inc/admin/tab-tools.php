@@ -6,7 +6,7 @@ function adm_tab_tools(): string
 {
     require_once __DIR__ . '/export.php';
     require_once __DIR__ . '/export-bounded.php';
-    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array($_POST['action'] ?? '', ['full_export_plan', 'full_export_blob', 'full_export_file'], true)) {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array($_POST['action'] ?? '', ['full_export_plan', 'full_export_blob', 'full_export_file', 'full_export_files'], true)) {
         adm_bounded_export_download();
     }
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'full_export') {
@@ -55,7 +55,7 @@ function adm_tab_tools(): string
     foreach (['tours', 'tour_shifts', 'tour_images', 'catalog_pages', 'tags', 'regions', 'posts', 'pages', 'reviews', 'requests', 'payments', 'subscribers', 'redirects', 'media'] as $t) {
         $counts[$t] = (int) at_scalar("SELECT COUNT(*) FROM `{$t}`");
     }
-    $h = adm_full_export_card() . adm_source_refresh_card($sourceFile) . adm_source_media_card($sourceFile);
+    $h = adm_full_export_card() . adm_selected_files_export_card() . adm_source_refresh_card($sourceFile) . adm_source_media_card($sourceFile);
     $h .= '<div class="card"><h2>Первоначальный контент сайта</h2><p class="muted">Файл data/seed.json содержит первоначальный перенос a-deti.ru, а не свежий снимок. Повторная загрузка обновит туры, страницы, новости и статьи по их адресам, пересоберёт блоки главной, но не тронет отзывы и настройки, правленные здесь, а также заявки.</p>'
         . adm_form_open('reseed') . '<button class="btn d" onclick="return confirm(\'Перезаписать туры, страницы и новости содержимым data/seed.json?\')">Загрузить контент заново</button></form></div>';
     $h .= '<div class="card"><h2>Сводка по базе</h2><table>';

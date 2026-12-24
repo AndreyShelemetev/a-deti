@@ -166,6 +166,73 @@ function adm_bounded_export_file(): void
     echo $bytes;
 }
 
+/** Small read-only complement to a previously captured plan, never a complete site backup. */
+function adm_bounded_export_files(): void
+{
+    $bodyLimit = 256 * 1024; // URL encoding can triple the bounded 64 KiB path text.
+    $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
+    if ($contentLength !== null && (!is_string($contentLength) || !ctype_digit($contentLength)
+        || strlen($contentLength) > strlen((string) $bodyLimit) || (int) $contentLength > $bodyLimit)) {
+        throw new RuntimeException('Selected file request exceeds the body limit.');
+    }
+    $body = @file_get_contents('php://input', false, null, 0, $bodyLimit + 1);
+    if (!is_string($body) || strlen($body) > $bodyLimit) throw new RuntimeException('Selected file request exceeds the body limit.');
+    $raw = $_POST['paths'] ?? null;
+    if (!is_string($raw) || strlen($raw) > 65536) throw new RuntimeException('Invalid selected file paths.');
+    $paths = [];
+    foreach (explode("\n", str_replace("\r\n", "\n", $raw)) as $relative) {
+        if ($relative === '') continue;
+        at_site_export_safe_name($relative);
+        if ($relative === 'var' || $relative === 'var/lead-files' || at_site_export_excluded($relative)
+            || isset($paths[$relative]) || count($paths) >= 16) throw new RuntimeException('Invalid, excluded or repeated selected file.');
+        $paths[$relative] = true;
+    }
+    if (!$paths) throw new RuntimeException('Select at least one own-site file.');
+    $root = @realpath(ATOUR_ROOT);
+    if (!is_string($root) || $root === '/') throw new RuntimeException('Invalid own site root.');
+    $root = rtrim($root, '/');
+    $started = gmdate('c'); $sizes = []; $total = 0;
+    // Stat every entry first so an oversized request is rejected before hashing or sending headers.
+    foreach ($paths as $relative => $_) {
+        $stat = at_site_export_source_stat($root . '/' . $relative);
+        $total += (int) $stat['size'];
+        if ($total > AT_BOUNDED_EXPORT_PIECE) throw new RuntimeException('Selected files exceed the four MiB bundle limit.');
+        $sizes[$relative] = (int) $stat['size'];
+    }
+    $snapshots = []; $files = [];
+    foreach ($sizes as $relative => $size) {
+        $snapshot = at_site_export_file_snapshot($root . '/' . $relative);
+        if ($snapshot['bytes'] !== $size) throw new RuntimeException('A selected file changed before export.');
+        $snapshots[$relative] = $snapshot;
+        $files[] = ['path'=>(string) $relative, 'bytes'=>$snapshot['bytes'], 'sha256'=>$snapshot['sha256']];
+    }
+    $source = adm_full_export_source($root);
+    adm_bounded_export_headers('application/gzip', 'atour-selected-files-' . gmdate('Ymd-His') . '.tar.gz');
+    $archive = new AtSiteExportArchive(static function (string $bytes): void {
+        echo $bytes; flush();
+        if (connection_aborted()) throw new RuntimeException('Selected file download interrupted.');
+    }, 0);
+    $archive->addDirectory('files/'); $directories = ['files'=>true];
+    foreach ($snapshots as $relative => $snapshot) {
+        $parts = explode('/', (string) $relative); array_pop($parts); $directory = 'files';
+        foreach ($parts as $part) {
+            $directory .= '/' . $part;
+            if (!isset($directories[$directory])) { $archive->addDirectory($directory); $directories[$directory] = true; }
+        }
+        $archive->addFile('files/' . $relative, $snapshot['path'], $snapshot['bytes'], $snapshot['sha256']);
+    }
+    // A changed file cannot yield the success marker, even if it changed after its own tar entry.
+    foreach ($snapshots as $snapshot) {
+        $after = at_site_export_file_snapshot($snapshot['path']);
+        if ($after['bytes'] !== $snapshot['bytes'] || !hash_equals($snapshot['sha256'], $after['sha256'])) throw new RuntimeException('A selected file changed during export.');
+    }
+    $manifest = ['format'=>'atour-selected-files-v1'] + $source + [
+        'captured_at'=>$started, 'files'=>$files, 'complete'=>true, 'partial'=>true,
+    ];
+    $archive->addString('bundle.json', json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    $archive->finish();
+}
+
 function adm_bounded_export_download(): never
 {
     if (!adm_full_export_authorized()) {
@@ -177,6 +244,7 @@ function adm_bounded_export_download(): never
             'full_export_plan' => adm_bounded_export_plan(),
             'full_export_blob' => adm_bounded_export_blob(),
             'full_export_file' => adm_bounded_export_file(),
+            'full_export_files' => adm_bounded_export_files(),
             default => throw new RuntimeException('Unknown bounded export action.'),
         };
     } catch (Throwable $error) {

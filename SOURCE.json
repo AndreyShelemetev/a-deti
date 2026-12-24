@@ -7,12 +7,12 @@
   "live_url": "https://a-deti.ru",
   "release_marker": "https://a-deti.ru/assets/gdesite-release.json",
   "observed_deployed_at": "2026-12-22T08:53:54+00:00",
-  "prepared_at": "2026-12-24T08:48:21.154639+00:00",
+  "prepared_at": "2026-12-24T09:40:11.485828+00:00",
   "database_exported": false,
   "live_worktree_exported": false,
-  "full_snapshot_status": "awaiting_verified_https_capture",
-  "browser_export_source_commit": "5ee32abf513f3eec2d5ed8a6350a188ac2fa3816",
-  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/752",
+  "full_snapshot_status": "images_verified_waiting_native_file_download_completion",
+  "browser_export_source_commit": "9c5de0fc2ebce8fe6fdd9d5d813a6edce0dded8c",
+  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/753",
   "export_blocker": {
     "authenticated_access_verified": true,
     "source_free_gb_reported": 1.19,
@@ -21,9 +21,10 @@
     "latest_available_backup_is_current": false,
     "ssh_access_available": false,
     "previous_capture_complete": false,
-    "owner_terminal_step_required": true,
+    "owner_terminal_step_required": false,
     "source_php_cpu_limit_seconds": 30,
-    "previous_monolithic_capture_complete": false
+    "previous_monolithic_capture_complete": false,
+    "native_download_completion_required": true
   },
   "standalone_schema_version": 10,
   "standalone_adaptations": [

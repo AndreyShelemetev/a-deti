@@ -42,6 +42,8 @@ jobs:
           python3 tests/browser-export-assembly.py
           python3 tests/browser-export-download.py
           python3 tests/browser-export-bounded-download.py
+          python3 tests/browser-export-file-bundle.py
+          python3 tests/browser-export-provenance.py
           bash tests/browser-external-blob-database.sh
           docker run --rm --entrypoint php a-deti:local ops/snapshot-volumes.php --self-test
           # This isolated test supplies a read-only SQLite db() and loads bootstrap itself.
