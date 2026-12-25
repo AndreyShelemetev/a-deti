@@ -44,10 +44,15 @@ jobs:
           python3 tests/browser-export-bounded-download.py
           python3 tests/browser-export-file-bundle.py
           python3 tests/browser-export-provenance.py
+          python3 tests/download-snapshot.py
           bash tests/browser-external-blob-database.sh
           docker run --rm --entrypoint php a-deti:local ops/snapshot-volumes.php --self-test
           # This isolated test supplies a read-only SQLite db() and loads bootstrap itself.
           docker run --rm --entrypoint php a-deti:local -d auto_prepend_file= tests/standalone-seo.php
+      - name: Проверка самостоятельных SMTP-уведомлений без внешней отправки
+        run: |
+          docker run --rm --entrypoint php a-deti:local -d auto_prepend_file= tests/standalone-mail.php
+          AT_SMTP_TEST_IMAGE=a-deti:local python3 tests/standalone-smtp.py
       - name: Проверка развёртывания и переноса базы
         run: bash tests/deployment.sh
       - name: Проверка зашифрованного SQL и приватных вложений

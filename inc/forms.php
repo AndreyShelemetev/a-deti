@@ -295,6 +295,10 @@ function at_save_request(string $kind, array $d): int
         // Local request ID keeps the email's copy link tied to the saved application.
         $lead['request_id'] = (string) $id;
         sg_lead(array_filter($lead, static fn($v): bool => $v !== '' && $v !== null), (ATOUR_REQUEST_KINDS[$kind] ?? 'Заявка') . ' #' . $id);
+    } elseif (getenv('AT_STANDALONE') === '1') {
+        // SMTP is explicit opt-in and runs only after the local request is saved.
+        require_once __DIR__ . '/standalone/mail.php';
+        at_standalone_notify_request($id, $kind, $d);
     }
     return $id;
 }

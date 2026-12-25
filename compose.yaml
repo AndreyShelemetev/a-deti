@@ -32,6 +32,16 @@ services:
       AT_DB_USER: ${MARIADB_USER:-atour}
       AT_DB_PASSWORD_FILE: /run/secrets/db_password
       BUILD: ${BUILD:-local}
+      AT_SMTP_ENABLED: ${AT_SMTP_ENABLED:-0}
+      AT_SITE_URL: ${AT_SITE_URL:-}
+      AT_SMTP_HOST: ${AT_SMTP_HOST:-}
+      AT_SMTP_PORT: ${AT_SMTP_PORT:-587}
+      AT_SMTP_SECURITY: ${AT_SMTP_SECURITY:-starttls}
+      AT_SMTP_USER: ${AT_SMTP_USER:-}
+      AT_SMTP_PASSWORD: ${AT_SMTP_PASSWORD:-}
+      AT_SMTP_FROM: ${AT_SMTP_FROM:-}
+      AT_SMTP_TO: ${AT_SMTP_TO:-}
+      AT_SMTP_TIMEOUT: ${AT_SMTP_TIMEOUT:-8}
     secrets:
       - db_password
     ports:

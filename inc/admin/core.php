@@ -215,7 +215,12 @@ function adm_layout(string $title, string $body, string $tab = '', bool $bare = 
     $skin = dirname(__DIR__, 2) . '/assets/admin-cabinet.css';
     $skinVersion = is_file($skin) ? (string) filemtime($skin) : '1';
     echo '<style>' . adm_css() . '</style><link rel="stylesheet" href="/assets/design-fonts.css">'
-        . '<link rel="stylesheet" href="/assets/admin-cabinet.css?v=' . adm_e($skinVersion) . '"><link rel="stylesheet" href="/assets/admin-programme-days.css?v=' . adm_e((string) filemtime(dirname(__DIR__, 2) . '/assets/admin-programme-days.css')) . '"></head><body class="' . ($bare ? 'bare' : '') . '">';
+        . '<link rel="stylesheet" href="/assets/admin-cabinet.css?v=' . adm_e($skinVersion) . '"><link rel="stylesheet" href="/assets/admin-programme-days.css?v=' . adm_e((string) filemtime(dirname(__DIR__, 2) . '/assets/admin-programme-days.css')) . '">';
+    $overrides = dirname(__DIR__, 2) . '/assets/sitegen-overrides.css';
+    if (is_file($overrides)) {
+        echo '<link rel="stylesheet" href="/assets/sitegen-overrides.css?v=' . substr((string) hash_file('sha256', $overrides), 0, 12) . '">';
+    }
+    echo '</head><body class="' . ($bare ? 'bare' : '') . '">';
     if ($bare) {
         echo $body;
     } else {

@@ -234,7 +234,7 @@ function at_org_jsonld(): array
         'logo'      => at_abs('/images/logo.svg'),
         'telephone' => array_values(array_filter([$s['contacts.phone1'] ?? '', $s['contacts.phone2'] ?? ''])),
         'email'     => $s['contacts.email'] ?? '',
-        'address'   => ['@type' => 'PostalAddress', 'streetAddress' => 'Цветной бульвар д. 26 с1, помещение 23', 'addressLocality' => 'Москва', 'postalCode' => '127051', 'addressCountry' => 'RU'],
+        'address'   => ['@type' => 'PostalAddress', 'streetAddress' => 'Цветной бульвар д. 26 с1, офис 23', 'addressLocality' => 'Москва', 'postalCode' => '127051', 'addressCountry' => 'RU'],
         'geo'       => ['@type' => 'GeoCoordinates', 'latitude' => $s['contacts.mapLat'] ?? '55.7651446', 'longitude' => $s['contacts.mapLng'] ?? '37.6161005'],
         'openingHours' => $openingHours,
         'sameAs'    => array_values(array_filter([$s['social.vk'] ?? '', $s['social.telegram'] ?? ''])),
