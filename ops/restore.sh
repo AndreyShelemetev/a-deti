@@ -22,7 +22,7 @@ compose stop app
 read_dump() { if [[ "$dump" == *.gz ]]; then gzip -dc "$dump"; else cat "$dump"; fi; }
 read_dump | compose exec -T db sh -ec '
   export MYSQL_PWD="$(cat /run/secrets/db_password)"
-  exec mariadb --user="$MARIADB_USER" --default-character-set=utf8mb4 "$MARIADB_DATABASE"
+  exec mariadb --max-allowed-packet=128M --binary-mode=1 --user="$MARIADB_USER" --default-character-set=utf8mb4 "$MARIADB_DATABASE"
 '
 compose run --rm --no-deps app php bin/console.php migrate
 echo 'База импортирована, схема обновлена. Исходное наполнение повторно не загружалось.'

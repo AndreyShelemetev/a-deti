@@ -301,7 +301,7 @@ function at_tour_order(string $sort): string
         'price_asc'  => '(t.price_min IS NULL), t.price_min ASC, t.sort_order ASC, t.id ASC',
         'price_desc' => '(t.price_min IS NULL), t.price_min DESC, t.sort_order ASC, t.id ASC',
         'new'        => 't.created_at DESC, t.id DESC',
-        default      => 't.is_best DESC, t.sort_order ASC, t.id ASC',
+        default      => 't.sort_order ASC, t.is_best DESC, t.id ASC',
     };
 }
 
@@ -543,6 +543,15 @@ function at_redirect_lookup(string $path): ?array
     return at_one('SELECT * FROM redirects WHERE from_path IN (?, ?) LIMIT 1', [$withSlash, $noSlash === '' ? '/' : $noSlash]);
 }
 
+/** Only a local tour path may supply a parent alias for a nested tour or API URL. */
+function at_tour_alias_slug(string $slug): ?string
+{
+    if (!preg_match('~^[a-z0-9_\-]+$~iD', $slug)) return null;
+    $redirect = at_redirect_lookup('/tour/' . $slug . '/');
+    if ($redirect === null || !preg_match('~^/tour/([a-z0-9_\-]+)/$~iD', (string) $redirect['to_path'], $match)) return null;
+    return $match[1] !== $slug ? $match[1] : null;
+}
+
 // --- Карта сайта ----------------------------------------------------------------
 
 /** @return array<int,array{loc:string,lastmod:string,changefreq:string,priority:string}> */
@@ -558,8 +567,12 @@ function at_sitemap(): array
     foreach (at_catalog_pages() as $c) {
         $out[] = ['loc' => '/tour/filter/' . $c['path'] . '/', 'lastmod' => $now, 'changefreq' => 'weekly', 'priority' => '0.8'];
     }
-    foreach (at_all('SELECT slug, updated_at FROM tours WHERE is_published = 1 AND archived_at IS NULL ORDER BY id') as $t) {
+    foreach (at_all('SELECT id, slug, updated_at FROM tours WHERE is_published = 1 AND archived_at IS NULL ORDER BY id') as $t) {
         $out[] = ['loc' => '/tour/' . $t['slug'] . '/', 'lastmod' => at_iso($t['updated_at']), 'changefreq' => 'weekly', 'priority' => '0.8'];
+        if (!at_is_tour_group((int) $t['id'])) continue;
+        foreach (at_subcamps_list((int) $t['id']) as $child) {
+            $out[] = ['loc' => '/tour/' . $t['slug'] . '/' . $child['slug'] . '/', 'lastmod' => at_iso($child['updated_at'] ?? $t['updated_at']), 'changefreq' => 'weekly', 'priority' => '0.7'];
+        }
     }
     foreach (at_all('SELECT kind, slug, updated_at FROM posts WHERE is_published = 1 ORDER BY id') as $p) {
         $out[] = ['loc' => at_post_url($p), 'lastmod' => at_iso($p['updated_at']), 'changefreq' => 'monthly', 'priority' => '0.5'];

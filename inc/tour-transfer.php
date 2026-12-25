@@ -1,6 +1,7 @@
 <?php
 /** Оформление условий трансфера без изменения цен, маршрутов и записей CMS. */
 declare(strict_types=1);
+require_once __DIR__ . '/transfer-fields.php';
 function at_tour_transfer_html(string $html): string
 {
     if (!class_exists('DOMDocument') || !at_tour_documents_present($html)) return $html;
@@ -25,16 +26,17 @@ function at_tour_transfer_html(string $html): string
     // Выделяем только отдельную строку цены; суммы внутри условий не вырываем из предложения.
     foreach ($xp->query('//p|//strong|//b|//div[not(.//p or .//div or .//img)]') as $node) {
         $text = trim((string)preg_replace('~[\s\x{00a0}]+~u', ' ', $node->textContent));
-        if (!preg_match('~^(?<prefix>(?:стоимость|цена)[^:—–]*?[:—–-]\s*)?(?<value>(?:от\s+)?\d[\d ,.]*\s*(?:₽|р(?:уб(?:лей|ля|ль|\.)?)?\.?)[.* ]*)$~iu', $text, $price)) continue;
-        if (($price['prefix'] ?? '') !== '') {
+        if (!preg_match('~^(?<prefix>(?:стоимость|цена)[^:—–]*?[:—–-]\s*)?(?<value>(?:от\s+)?\d[\d ,.]*\s*(?:₽|р(?:уб(?:лей|ля|ль|\.)?)?\.?)[.* ]*)(?<suffix>.*)$~iu', $text, $price)) continue;
+        if (($price['prefix'] ?? '') !== '' || ($price['suffix'] ?? '') !== '') {
             // Меняем только текстовую строку: вложенные ссылки и форматирование не расплющиваем.
             if ($node->childNodes->length !== 1 || !$node->firstChild instanceof DOMText) continue;
             $node->removeChild($node->firstChild);
-            $node->appendChild($doc->createTextNode($price['prefix']));
+            $node->appendChild($doc->createTextNode($price['prefix'] ?? ''));
             $amount = $doc->createElement('span');
             $amount->setAttribute('class', 'transfer__price');
             $amount->appendChild($doc->createTextNode($price['value']));
             $node->appendChild($amount);
+            if (($price['suffix'] ?? '') !== '') $node->appendChild($doc->createTextNode($price['suffix']));
             $addClass($node, 'tour-transfer__price-line');
         } elseif (!$xp->query('.//*[contains(concat(" ",normalize-space(@class)," ")," transfer__price ")]', $node)->length) {
             $addClass($node, 'transfer__price');

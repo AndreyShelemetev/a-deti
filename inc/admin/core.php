@@ -8,6 +8,7 @@
  * adm_tab_<имя>(): string и сама разбирает свои POST-действия.
  */
 declare(strict_types=1);
+require_once __DIR__ . '/editor-access.php';
 
 function adm_e(mixed $v): string
 {
@@ -90,6 +91,7 @@ function adm_boot(): void
     adm_session();
     adm_ensure_admin_table();
     if (isset($_GET['logout'])) {
+        adm_editor_hint_write(true);
         $_SESSION = [];
         session_destroy();
         header('Location: /site-admin');
@@ -101,6 +103,7 @@ function adm_boot(): void
         if ($u && password_verify((string) ($_POST['password'] ?? ''), (string) $u['password_hash'])) {
             session_regenerate_id(true);
             $_SESSION['sg_admin'] = (int) $u['id'];
+            adm_editor_hint_write();
             $returnTab = (string) ($_GET['tab'] ?? 'dashboard');
             $returnId = $returnTab === 'requests' ? max(0, (int) ($_GET['id'] ?? 0)) : 0;
             adm_redirect($returnTab, $returnId > 0 ? ['id' => $returnId] : []);
@@ -111,6 +114,7 @@ function adm_boot(): void
         adm_login_page($err);
         exit;
     }
+    adm_editor_hint_write();
     // Первый вход: платформа выдала временный пароль, и до его смены дальше
     // не пускаем — так же, как adm_panel001.php (учётка у них общая).
     if ((int) (adm_user()['must_change'] ?? 0) === 1) {
@@ -211,7 +215,12 @@ function adm_layout(string $title, string $body, string $tab = '', bool $bare = 
     $skin = dirname(__DIR__, 2) . '/assets/admin-cabinet.css';
     $skinVersion = is_file($skin) ? (string) filemtime($skin) : '1';
     echo '<style>' . adm_css() . '</style><link rel="stylesheet" href="/assets/design-fonts.css">'
-        . '<link rel="stylesheet" href="/assets/admin-cabinet.css?v=' . adm_e($skinVersion) . '"></head><body class="' . ($bare ? 'bare' : '') . '">';
+        . '<link rel="stylesheet" href="/assets/admin-cabinet.css?v=' . adm_e($skinVersion) . '"><link rel="stylesheet" href="/assets/admin-programme-days.css?v=' . adm_e((string) filemtime(dirname(__DIR__, 2) . '/assets/admin-programme-days.css')) . '">';
+    $overrides = dirname(__DIR__, 2) . '/assets/sitegen-overrides.css';
+    if (is_file($overrides)) {
+        echo '<link rel="stylesheet" href="/assets/sitegen-overrides.css?v=' . substr((string) hash_file('sha256', $overrides), 0, 12) . '">';
+    }
+    echo '</head><body class="' . ($bare ? 'bare' : '') . '">';
     if ($bare) {
         echo $body;
     } else {
@@ -230,7 +239,10 @@ function adm_layout(string $title, string $body, string $tab = '', bool $bare = 
                     . ($t === 'requests' && $newCount > 0 ? '<span class="badge">' . $newCount . '</span>' : '') . '</a>';
             }
         }
-        echo '<div class="side-group">Платформа</div><a href="/adm_panel001.php" target="_blank">SEO страниц, лиды ↗</a></nav>';
+        echo '<div class="side-group">Платформа</div>';
+        $editorUrl = adm_editor_url();
+        if ($editorUrl !== '') echo '<a href="' . adm_e($editorUrl) . '" target="_blank" rel="noopener">Визуальный редактор ↗</a>';
+        echo '<a href="/adm_panel001.php" target="_blank">SEO страниц, лиды ↗</a></nav>';
         echo '<div class="side-foot"><b>' . adm_e($u['login'] ?? '') . '</b><br><a href="/site-admin?logout=1" class="danger">Выйти</a></div></aside>';
         echo '<main class="main"><div class="top-row"><h1>' . adm_e($title) . '</h1></div>';
         if (isset($_GET['ok'])) {
@@ -241,9 +253,14 @@ function adm_layout(string $title, string $body, string $tab = '', bool $bare = 
         }
         echo $body . '</main></div>';
     }
+    $tableScript = dirname(__DIR__, 2) . '/assets/admin-editor-tables.js';
+    $tableVersion = is_file($tableScript) ? (string) filemtime($tableScript) : '1';
+    $payloadVersion = (string) filemtime(dirname(__DIR__, 2) . '/assets/admin-tour-payload.js');
     $editorScript = dirname(__DIR__, 2) . '/assets/admin-editor.js';
     $editorVersion = is_file($editorScript) ? (string) filemtime($editorScript) : '1';
-    echo '<script src="/assets/admin-editor.js?v=' . adm_e($editorVersion) . '"></script><script>' . adm_js() . '</script></body></html>';
+    echo '<script src="/assets/admin-editor-tables.js?v=' . adm_e($tableVersion) . '"></script>'
+        . '<script src="/assets/admin-programme-days.js?v=' . adm_e((string) filemtime(dirname(__DIR__, 2) . '/assets/admin-programme-days.js')) . '"></script>'
+        . '<script src="/assets/admin-editor.js?v=' . adm_e($editorVersion) . '"></script><script src="/assets/admin-tour-payload.js?v=' . adm_e($payloadVersion) . '"></script><script>' . adm_js() . '</script></body></html>';
 }
 
 function adm_css(): string
@@ -265,7 +282,7 @@ input[type=text],input[type=number],input[type=email],input[type=url],input[type
 textarea{min-height:80px}.inline{display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-weight:600}.inline input{width:auto}
 .btn{display:inline-flex;align-items:center;gap:6px;background:#3559ff;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;font:inherit;font-weight:700;text-decoration:none}
 .btn:hover{background:#1f3ff0;text-decoration:none;color:#fff}.btn.g{background:#eef0f6;color:#33386b}.btn.g:hover{background:#dcdeea}.btn.d{background:#ef4444}.btn.sm{padding:5px 10px;font-size:12px}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid #eef0f6;vertical-align:top}th{color:#6a6f97;font-size:12px;text-transform:uppercase;letter-spacing:.04em}tr:hover td{background:#fafbff}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid #eef0f6;vertical-align:top}th{color:#6a6f97;font-size:12px;text-transform:uppercase;letter-spacing:.04em}tr:hover td:not(.wys td){background:#fafbff}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 16px}.cols{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}
 @media(max-width:900px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.cols,.grid2,.grid3{grid-template-columns:1fr}}
 .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800;background:#eef0f6;color:#33386b}.chip.NEW,.chip.on{background:#ffe1d1;color:#b03a00}.chip.IN_PROGRESS{background:#fff4b8;color:#cc8f00}.chip.DONE,.chip.PAID,.chip.pub{background:#d3fae1;color:#0f7540}.chip.SPAM,.chip.FAILED,.chip.CANCELLED{background:#ffe0ef;color:#d11a6f}
@@ -420,7 +437,7 @@ var ed=q('[data-tour-editor]');if(ed){var titleInp=q('input[name=title]',ed),war
  if(nextBtn)nextBtn.addEventListener('click',function(){var i=tabs.map(function(b){return b.classList.contains('on')}).indexOf(true);if(i<tabs.length-1){show(tabs[i+1].getAttribute('data-tab'));window.scrollTo(0,0)}});
  show(ed.getAttribute('data-ui')||'basic');
  qa('.status-pick input',ed).forEach(function(r){r.addEventListener('change',function(){qa('.status-pick label',ed).forEach(function(l){l.classList.toggle('on',q('input',l).checked)})})});
- qa('[data-tpl]',ed).forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();var sec=b.closest('[data-section]'),w=q('.wys',sec),ta=q('textarea',sec);if(w){w.innerHTML=b.getAttribute('data-tpl');ta.value=w.innerHTML;b.hidden=true;warn()}})});
+ qa('[data-tpl]',ed).forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();var sec=b.closest('[data-section]'),w=q('.wys',sec),ta=q('textarea',sec);if(w){w.innerHTML=b.getAttribute('data-tpl');ta.value=w.innerHTML;w.dispatchEvent(new Event('input',{bubbles:true}));b.hidden=true;warn()}})});
  ed.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='submit'&&!e.target.closest('.wys')){e.preventDefault()}});
 }
 /* Формы, которые отправляются сами при изменении (наличие мест в календаре смен) */
@@ -494,14 +511,23 @@ function adm_image(string $name, mixed $value, string $label, string $hint = '')
 
 function adm_html(string $name, mixed $value, string $label, int $rows = 10): string
 {
-    $tb = '<div class="tb">'
-        . '<button data-c="bold"><b>Ж</b></button><button data-c="italic"><i>К</i></button><button data-c="underline"><u>Ч</u></button>'
-        . '<button data-c="formatBlock" data-v="h2">H2</button><button data-c="formatBlock" data-v="h3">H3</button><button data-c="formatBlock" data-v="p">Абзац</button>'
-        . '<button data-c="insertUnorderedList">• Список</button><button data-c="insertOrderedList">1. Список</button>'
-        . '<button data-c="link">Ссылка</button><button data-c="img">Картинка (файл)</button><button data-c="imgurl">Картинка (адрес)</button>'
-        . '<button data-c="removeFormat">Очистить</button><button data-c="src">HTML</button></div>';
-    return '<div data-wys>' . adm_label($label, '') . $tb . '<div class="wys" contenteditable="true">' . (string) $value . '</div>'
-        . '<textarea name="' . adm_e($name) . '" style="display:none;min-height:' . ($rows * 18) . 'px">' . adm_e((string) $value) . '</textarea><input type="file" accept="image/*" style="display:none"></div>';
+    static $editorNumber = 0;
+    $editorId = 'adm-richtext-' . ++$editorNumber;
+    $sourceId = $editorId . '-source';
+    $tb = '<div class="tb" role="group" aria-label="Форматирование текста">'
+        . '<button type="button" data-c="undo" title="Отменить (Ctrl/Cmd+Z)" aria-label="Отменить (Ctrl/Cmd+Z)">↶ Отменить</button>'
+        . '<button type="button" data-c="redo" title="Повторить (Ctrl/Cmd+Shift+Z или Ctrl+Y)" aria-label="Повторить (Ctrl/Cmd+Shift+Z или Ctrl+Y)">↷ Повторить</button>'
+        . '<button type="button" data-c="bold" title="Жирный" aria-label="Жирный"><b>Ж</b></button><button type="button" data-c="italic" title="Курсив" aria-label="Курсив"><i>К</i></button><button type="button" data-c="underline" title="Подчёркнутый" aria-label="Подчёркнутый"><u>Ч</u></button>'
+        . '<button type="button" data-c="formatBlock" data-v="h2" title="Заголовок второго уровня">H2</button><button type="button" data-c="formatBlock" data-v="h3" title="Заголовок третьего уровня">H3</button><button type="button" data-c="formatBlock" data-v="p">Абзац</button>'
+        . '<button type="button" data-c="insertUnorderedList">• Список</button><button type="button" data-c="insertOrderedList">1. Список</button>'
+        . '<div class="wys-color" role="group" aria-label="Цвет текста"><span>Цвет текста</span><input type="color" data-wys-color="foreColor" value="#252525" aria-label="Цвет текста" title="Цвет текста"><input type="text" data-wys-color-hex="foreColor" value="#252525" maxlength="7" pattern="#[0-9A-Fa-f]{6}" aria-label="Код цвета текста" title="Код цвета текста, например #252525" spellcheck="false" autocomplete="off"></div>'
+        . '<div class="wys-color" role="group" aria-label="Цвет выделения текста"><span>Выделение</span><input type="color" data-wys-color="hiliteColor" value="#fff2a8" aria-label="Цвет выделения текста" title="Цвет выделения текста"><input type="text" data-wys-color-hex="hiliteColor" value="#fff2a8" maxlength="7" pattern="#[0-9A-Fa-f]{6}" aria-label="Код цвета выделения" title="Код цвета выделения, например #fff2a8" spellcheck="false" autocomplete="off"></div>'
+        . '<button type="button" data-c="link">Ссылка</button><button type="button" data-c="img">Картинка (файл)</button><button type="button" data-c="imgurl">Картинка (адрес)</button>'
+        . '<button type="button" data-c="table" aria-expanded="false">Таблица</button>'
+        . '<button type="button" data-c="removeFormat" title="Очистить форматирование выделенного текста">Очистить</button>'
+        . '<button type="button" data-c="src" aria-pressed="false" aria-controls="' . $sourceId . '" title="Показать или скрыть HTML-код" aria-label="Режим HTML-кода">HTML</button></div>';
+    return '<div data-wys>' . adm_label($label, '') . $tb . '<div id="' . $editorId . '" class="wys" contenteditable="true" role="textbox" aria-multiline="true" aria-label="' . adm_e($label) . '">' . (string) $value . '</div>'
+        . '<textarea id="' . $sourceId . '" name="' . adm_e($name) . '" aria-label="HTML-код: ' . adm_e($label) . '" style="display:none;min-height:' . ($rows * 18) . 'px">' . adm_e((string) $value) . '</textarea><input type="file" accept="image/*" style="display:none"></div>';
 }
 
 function adm_form_open(string $action = 'save', array $extra = []): string

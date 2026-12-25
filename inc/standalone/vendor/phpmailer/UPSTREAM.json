@@ -1,0 +1,15 @@
+{
+  "project": "PHPMailer/PHPMailer",
+  "version": "7.5.0",
+  "tag": "v7.5.0",
+  "tag_object": "eb2c3fe5a0ff2b18d580f1084c4fdd7010ad8079",
+  "commit": "1e4667f4341d9c084a5ab1f1cb8399f99f5a6741",
+  "source": "https://github.com/PHPMailer/PHPMailer/releases/tag/v7.5.0",
+  "license": "LGPL-2.1-only",
+  "files_sha256": {
+    "src/Exception.php": "22ab858ae438d98f58f41f38ad2191d1b0d59570aebea0463a7948cfae1021b7",
+    "src/PHPMailer.php": "0c2bc61099d9d2716dc39727f0b13172c124911b2cb93b1e3e0e5293ab190aa3",
+    "src/SMTP.php": "69d1a11019ba0d4d43d3715dedb6818dbefbfb8b52a88933b784e045a6a2d121",
+    "LICENSE": "a1a33180d02960ab1c5de36cf20b1a2f0fe9888d83826ad263da5db52f1b183b"
+  }
+}

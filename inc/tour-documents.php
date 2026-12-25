@@ -1,6 +1,7 @@
 <?php
 /** Presentation only: use each tour's own documents, never copy requirements between tours. */
 declare(strict_types=1);
+require_once __DIR__ . '/camp-sections.php';
 function at_tour_documents_label(string $text): string
 {
     $text = mb_strtolower(html_entity_decode($text,ENT_QUOTES|ENT_HTML5,'UTF-8'));
@@ -27,7 +28,7 @@ function at_tour_documents_heading(DOMNode $node): string
 }
 function at_tour_documents_present(string $html): bool
 {
-    return preg_replace('~[\s\x{00a0}]+~u','',html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8')) !== '' || (bool)preg_match('~<(?:img|svg|video|audio|iframe|a)\b~i',$html);
+    return at_tour_rich_content_present($html);
 }
 /** Turn source-editor text lists into semantic lists without flattening links or emphasis. */
 function at_tour_documents_normalize(DOMElement $parent): void

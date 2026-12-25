@@ -1,16 +1,120 @@
 {
   "source_repository": "hitechinvest/sitegen",
-  "source_commit": "eb759082e94f57937621e6c4b249d510c1268973",
+  "source_commit": "aa16a744496a5a9e03bcf2d6841b69711eb40ffa",
   "source_path": "sites/a-deti",
-  "source_tree": "a62e0ac992fcc35466e32937ae768a7e7428104b",
+  "source_tree": "246e0c74b6e1ec046472c9ed6d31d164d99cb674",
   "live_project": 511,
-  "live_url": "https://a-tur.gdesite.ru",
-  "release_marker": "https://a-tur.gdesite.ru/assets/gdesite-release.json",
-  "observed_deployed_at": "2026-11-13T14:18:55+00:00",
-  "prepared_at": "2026-11-14",
-  "public_assets_sha256": {
-    "theme.css": "30b2f006df66b0d8e8aaf7b847867796d464d34b3f3478213dbb7c971d78c02b"
+  "live_url": "https://a-deti.ru",
+  "release_marker": "https://a-deti.ru/assets/gdesite-release.json",
+  "observed_deployed_at": "2026-12-22T08:53:54+00:00",
+  "prepared_at": "2026-12-25T06:28:46.688957+00:00",
+  "database_exported": true,
+  "live_worktree_exported": true,
+  "full_snapshot_status": "assembled_encrypted_restore_verified",
+  "browser_export_source_commit": "9c5de0fc2ebce8fe6fdd9d5d813a6edce0dded8c",
+  "browser_export_pull_request": "https://github.com/hitechinvest/sitegen/pull/753",
+  "standalone_schema_version": 10,
+  "standalone_adaptations": [
+    "Explicit CLI database initialization; no content migrations or automatic repair/seed on GET.",
+    "Read-only imported SEO overrides.",
+    "Portable PHP/Apache/MariaDB/Caddy configuration and persistent uploads/lead_files volumes.",
+    "Encrypted age snapshot import into an empty database; private recovery key stored outside Git.",
+    "Opt-in standalone SMTP notifications for newly saved POST requests, with PHPMailer 7.5.0, strict TLS, protected local admin links and no sends during GET/import/restore."
+  ],
+  "preserved_legacy_uploads": 463,
+  "browser_export_initial_pull_request": "https://github.com/hitechinvest/sitegen/pull/749",
+  "browser_export_transport": "native_admin_bounded_https_single_sql_snapshot_and_verified_blob_file_pieces",
+  "source_reference_role": "portable_runtime_baseline",
+  "live_source_commit": "9c5de0fc2ebce8fe6fdd9d5d813a6edce0dded8c",
+  "export_history": [
+    {
+      "status": "historical_resolved_blocker",
+      "record": {
+        "authenticated_access_verified": true,
+        "source_free_gb_reported": 1.19,
+        "source_required_gb_reported": 2.13,
+        "latest_available_backup": "2026-11-25.tar.gz",
+        "latest_available_backup_is_current": false,
+        "ssh_access_available": false,
+        "previous_capture_complete": false,
+        "owner_terminal_step_required": false,
+        "source_php_cpu_limit_seconds": 30,
+        "previous_monolithic_capture_complete": false,
+        "native_download_completion_required": true
+      },
+      "resolved_by": "bounded_export_with_verified_media_cache_and_selected_file_complement",
+      "resolved_at": "2026-12-25T06:28:46.688957+00:00"
+    }
+  ],
+  "full_snapshot": {
+    "project_id": 511,
+    "captured_at": "2026-12-24T11:28:36+00:00",
+    "live_source_commit": "9c5de0fc2ebce8fe6fdd9d5d813a6edce0dded8c",
+    "format": "SiteBackups encrypted with age",
+    "assembled_file_name": "a-deti-full-20261224.tar.gz.age",
+    "assembled_bytes": 1565509600,
+    "assembled_sha256": "710a286b044b66b13475bfbef38b470b627cb7dca35482ddba06967c9e0dab2f",
+    "release_transport": "encrypted_multipart",
+    "release_tag": "live-backup-20261224",
+    "parts": 47,
+    "multipart_index_version": 1,
+    "multipart_index_url": "https://github.com/AndreyShelemetev/a-deti/releases/download/live-backup-20261224/snapshot-parts.json",
+    "encrypted_manifest_asset": "a-deti-capture-manifest-20261224.json.age",
+    "encrypted_manifest_url": "https://github.com/AndreyShelemetev/a-deti/releases/download/live-backup-20261224/a-deti-capture-manifest-20261224.json.age",
+    "encrypted_manifest_bytes": 263518,
+    "encrypted_manifest_sha256": "22cb388d12a9cf27344f645ec459f908020160027a6c0ba7619811f5bc911984",
+    "checksums_url": "https://github.com/AndreyShelemetev/a-deti/releases/download/live-backup-20261224/SHA256SUMS.txt",
+    "recovery_key_in_repository": false,
+    "sql_bytes": 2502544227,
+    "sql_sha256": "dbb35b9f779ad4cc5d1855e2dd81e2c3eaedae13cf7bffabf1ca8ad8e1d98673",
+    "tables": 38,
+    "rows": 8076,
+    "tours": 82,
+    "requests": 52,
+    "nested_camps": 85,
+    "media": 2893,
+    "media_bytes": 1245023336,
+    "files": 1225,
+    "files_bytes": 178689591,
+    "private_lead_files": "complete",
+    "private_lead_file_count": 0
   },
-  "database_exported": false,
-  "live_worktree_exported": false
+  "actual_restore_validation": {
+    "verified": true,
+    "verified_at": "2026-12-25T06:28:46.688957+00:00",
+    "image_build": "bounded-export-20261224",
+    "image_id": "sha256:b47a81e10f1bc19a9ac7f81a223ffce3a4849af98cf18818f872d073eb78d59b",
+    "database": "MariaDB 11.4",
+    "tables_exact": 38,
+    "source_rows_exact": 8076,
+    "allowed_added_setting": "standalone.initialized",
+    "base_tour_routes_checked": 82,
+    "base_route_status_counts": {
+      "200": 68,
+      "404": 14
+    },
+    "nested_routes_checked": 85,
+    "nested_route_status_counts": {
+      "200": 37,
+      "404": 48
+    },
+    "orlyonok_nested_routes_checked": 12,
+    "orlyonok_nested_status_counts": {
+      "200": 12
+    },
+    "nested_urls_use_parent_slug": true,
+    "http_media_sha256_verified": 2893,
+    "largest_verified_media_bytes": 12309327,
+    "runtime_uploads_exact": 463,
+    "public_get_did_not_change_database": true,
+    "live_email_sent": false,
+    "source_network_used": false,
+    "isolated_resources_cleanup_verified": true
+  },
+  "standalone_capabilities": {
+    "native_admin_and_rich_text_editor": true,
+    "platform_visual_page_editor": "external_service_not_embedded",
+    "smtp_notifications": "explicit_opt_in_disabled_by_default_requires_own_configuration_and_delivery_test",
+    "payment": "disabled"
+  }
 }

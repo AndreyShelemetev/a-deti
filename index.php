@@ -68,8 +68,18 @@ if ($path === '/') {
 } elseif (preg_match('~^/tour/filter/([a-z0-9_\-/]+)/$~i', $path, $m)) {
     $filterPath = trim($m[1], '/');
     require __DIR__ . '/inc/pages/filter.php';
-} elseif (preg_match('~^/tour/([a-z0-9_\-]+)/$~i', $path, $m)) {
+} elseif (preg_match('~^/tour/([a-z0-9_\-]+)/(?:([a-z0-9_\-]+)/)?$~i', $path, $m)) {
     $slug = $m[1];
+    $subcampSlug = $m[2] ?? '';
+    $aliasSlug = at_tour_alias_slug($slug);
+    if ($aliasSlug !== null) {
+        $aliasParent = at_tour_by_slug($aliasSlug);
+        if ($aliasParent === null || ($subcampSlug !== '' && (!at_is_tour_group((int) $aliasParent['id']) || at_subcamp_by_slug((int) $aliasParent['id'], $subcampSlug) === null))) {
+            require __DIR__ . '/inc/pages/notfound.php';
+            return;
+        }
+        at_redirect($withQs('/tour/' . $aliasSlug . '/' . ($subcampSlug !== '' ? $subcampSlug . '/' : '')), 301);
+    }
     require __DIR__ . '/inc/pages/tour.php';
 } elseif ($path === '/novosti/' || $path === '/stati/') {
     $kind = $path === '/novosti/' ? 'NEWS' : 'ARTICLE';
@@ -95,8 +105,9 @@ if ($path === '/') {
     require __DIR__ . '/inc/pages/transfer-camp.php';
 } elseif ($path === '/sitemap.xml') {
     require __DIR__ . '/inc/pages/sitemap.php';
-} elseif (preg_match('~^/api/v1/tours/(?:([a-z0-9_\-]+)/)?$~i', $path, $m)) {
+} elseif (preg_match('~^/api/v1/tours/(?:([a-z0-9_\-]+)/(?:([a-z0-9_\-]+)/)?)?$~i', $path, $m)) {
     $slug = $m[1] ?? '';
+    $subcampSlug = $m[2] ?? '';
     require __DIR__ . '/inc/pages/api.php';
 } elseif (preg_match('~^/([a-z0-9_\-]+)/$~i', $path, $m)) {
     $slug = $m[1];

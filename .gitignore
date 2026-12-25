@@ -31,6 +31,16 @@
 /.release.env
 /.secrets/
 /backups/
+/snapshots/
+/.recovery/
+/import.json
+*.age
+*.sql.zip
+*.sql.tar.gz
 /.deploy/
 *.sql
 *.sql.gz
+atour-live-export-*.tar.gz
+a-deti-full*.tar.gz
+__pycache__/
+*.pyc

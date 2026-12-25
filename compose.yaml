@@ -3,6 +3,7 @@ name: ${COMPOSE_PROJECT_NAME:-a-deti}
 services:
   db:
     image: mariadb:11.4
+    command: [--max-allowed-packet=128M]
     restart: unless-stopped
     environment:
       MARIADB_DATABASE: ${MARIADB_DATABASE:-atour}
@@ -31,6 +32,16 @@ services:
       AT_DB_USER: ${MARIADB_USER:-atour}
       AT_DB_PASSWORD_FILE: /run/secrets/db_password
       BUILD: ${BUILD:-local}
+      AT_SMTP_ENABLED: ${AT_SMTP_ENABLED:-0}
+      AT_SITE_URL: ${AT_SITE_URL:-}
+      AT_SMTP_HOST: ${AT_SMTP_HOST:-}
+      AT_SMTP_PORT: ${AT_SMTP_PORT:-587}
+      AT_SMTP_SECURITY: ${AT_SMTP_SECURITY:-starttls}
+      AT_SMTP_USER: ${AT_SMTP_USER:-}
+      AT_SMTP_PASSWORD: ${AT_SMTP_PASSWORD:-}
+      AT_SMTP_FROM: ${AT_SMTP_FROM:-}
+      AT_SMTP_TO: ${AT_SMTP_TO:-}
+      AT_SMTP_TIMEOUT: ${AT_SMTP_TIMEOUT:-8}
     secrets:
       - db_password
     ports:
@@ -40,6 +51,8 @@ services:
         condition: service_healthy
     volumes:
       - sessions:/var/lib/php/sessions
+      - uploads:/var/www/html/uploads
+      - lead_files:/var/www/html/var/lead-files
 
   proxy:
     image: caddy:2-alpine
@@ -75,5 +88,7 @@ secrets:
 volumes:
   database:
   sessions:
+  uploads:
+  lead_files:
   certificates:
   caddy_config:

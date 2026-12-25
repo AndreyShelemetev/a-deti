@@ -9,7 +9,41 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/form-guard.php';
+
 // --- Очистка HTML ---------------------------------------------------------------
+
+/** Небольшой набор CSS, который браузер создаёт при оформлении текста в редакторе. */
+function at_sanitize_text_style(string $style): string
+{
+    $safe = [];
+    foreach (explode(';', $style) as $declaration) {
+        $parts = explode(':', $declaration, 2);
+        if (count($parts) !== 2) continue;
+        $property = strtolower(trim($parts[0]));
+        $value = trim($parts[1]);
+        $valid = false;
+        if (in_array($property, ['color', 'background-color'], true)) {
+            $valid = (bool) preg_match('~^(?:\#(?:[a-f0-9]{3}|[a-f0-9]{4}|[a-f0-9]{6}|[a-f0-9]{8})|black|white|red|green|blue|yellow|orange|purple|gray|grey|silver|maroon|navy|teal|olive|lime|aqua|fuchsia|transparent|currentcolor)$~i', $value);
+            if (!$valid && preg_match('~^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1|0?\.\d+))?\s*\)$~i', $value, $color)) {
+                $valid = (int) $color[1] <= 255 && (int) $color[2] <= 255 && (int) $color[3] <= 255
+                    && (str_starts_with(strtolower($value), 'rgba(') === isset($color[4]));
+            }
+        } elseif ($property === 'text-align') {
+            $valid = in_array(strtolower($value), ['left', 'right', 'center', 'justify', 'start', 'end'], true);
+        } elseif ($property === 'font-weight') {
+            $valid = (bool) preg_match('~^(?:normal|bold|[1-9]00)$~i', $value);
+        } elseif ($property === 'font-style') {
+            $valid = in_array(strtolower($value), ['normal', 'italic', 'oblique'], true);
+        } elseif (in_array($property, ['text-decoration', 'text-decoration-line'], true)) {
+            $valid = (bool) preg_match('~^(?:none|(?:underline|line-through|overline)(?:\s+(?:underline|line-through|overline))*)$~i', $value);
+        }
+        if ($valid) $safe[$property] = $value;
+    }
+    $out = [];
+    foreach ($safe as $property => $value) $out[] = $property . ':' . $value;
+    return implode(';', $out);
+}
 
 /** HTML из редактора админки: только безопасные теги и атрибуты. */
 function at_sanitize_html(string $html): string
@@ -29,6 +63,8 @@ function at_sanitize_html(string $html): string
         'iframe' => ['src', 'width', 'height', 'allow', 'allowfullscreen', 'title'],
         '*'      => ['class'],
     ];
+    $textStyleTags = ['span', 'p', 'div', 'h2', 'h3', 'h4', 'h5', 'li', 'strong', 'b', 'em', 'i', 'u', 'a', 'blockquote', 'sup', 'sub', 'figcaption'];
+    foreach ($textStyleTags as $tag) $attrs[$tag] = array_merge($attrs[$tag] ?? [], ['style']);
     $iframeHosts = ['www.youtube.com', 'www.youtube-nocookie.com', 'rutube.ru', 'vk.com', 'yandex.ru'];
     $prev = libxml_use_internal_errors(true);
     $doc = new DOMDocument('1.0', 'UTF-8');
@@ -39,7 +75,7 @@ function at_sanitize_html(string $html): string
     if ($root === null) {
         return '';
     }
-    $walk = static function (DOMNode $node) use (&$walk, $tags, $attrs, $iframeHosts): void {
+    $walk = static function (DOMNode $node) use (&$walk, $tags, $attrs, $iframeHosts, $textStyleTags): void {
         $children = [];
         foreach ($node->childNodes as $c) {
             $children[] = $c;
@@ -59,6 +95,7 @@ function at_sanitize_html(string $html): string
             }
             if (!in_array($name, $tags, true)) {
                 // Неизвестный тег — разворачиваем, содержимое оставляем.
+                $walk($c);
                 while ($c->firstChild) {
                     $node->insertBefore($c->firstChild, $c);
                 }
@@ -85,6 +122,11 @@ function at_sanitize_html(string $html): string
             }
             if ($c->hasAttribute('style') && preg_match('~(expression|javascript|url\s*\()~i', $c->getAttribute('style'))) {
                 $c->removeAttribute('style');
+            }
+            if ($c->hasAttribute('style') && in_array($name, $textStyleTags, true)) {
+                $style = at_sanitize_text_style($c->getAttribute('style'));
+                if ($style === '') $c->removeAttribute('style');
+                else $c->setAttribute('style', $style);
             }
             if ($name === 'iframe') {
                 $host = strtolower((string) parse_url($c->getAttribute('src'), PHP_URL_HOST));
@@ -206,6 +248,23 @@ function at_booking_rules(): array
     ]);
 }
 
+/** Контекст вложенного лагеря подтверждается по родителю и опубликованной странице. */
+function at_booking_tour_context(array $tour, string $pageUrl): ?array
+{
+    $context = ['tour_title' => $tour['title'], 'page_url' => '/tour/' . $tour['slug'] . '/'];
+    $path = (string) (parse_url($pageUrl, PHP_URL_PATH) ?: '');
+    if (!preg_match('~^/tour/([a-z0-9_-]+)/([a-z0-9_-]+)/?$~iD', $path, $parts)) return $context;
+    if (!function_exists('at_subcamp_by_slug')) return null;
+    $parentSlug = $parts[1];
+    if ($parentSlug !== $tour['slug'] && function_exists('at_tour_alias_slug')) $parentSlug = at_tour_alias_slug($parentSlug) ?? $parentSlug;
+    if ($parentSlug !== $tour['slug'] || !at_is_tour_group((int) $tour['id'])) return null;
+    $parent = at_tour_by_slug($tour['slug']);
+    $child = at_subcamp_by_slug((int) $tour['id'], $parts[2]);
+    if ($parent === null || $child === null) return null;
+    $nested = at_subcamp_tour($parent, $child);
+    return ['tour_title' => $nested['title'] . ' — ' . $parent['title'], 'page_url' => $nested['_tour_url']];
+}
+
 /** Сохраняет заявку в requests и дублирует в платформенные лиды. */
 function at_save_request(string $kind, array $d): int
 {
@@ -236,8 +295,28 @@ function at_save_request(string $kind, array $d): int
         // Local request ID keeps the email's copy link tied to the saved application.
         $lead['request_id'] = (string) $id;
         sg_lead(array_filter($lead, static fn($v): bool => $v !== '' && $v !== null), (ATOUR_REQUEST_KINDS[$kind] ?? 'Заявка') . ' #' . $id);
+    } elseif (getenv('AT_STANDALONE') === '1') {
+        // SMTP is explicit opt-in and runs only after the local request is saved.
+        require_once __DIR__ . '/standalone/mail.php';
+        at_standalone_notify_request($id, $kind, $d);
     }
     return $id;
+}
+
+/** Вызывается после проверки полей, но до любой записи заявки, подписки или отзыва. */
+function at_form_admit(string $back, string $kind): void
+{
+    $challenge = at_form_challenge_verify($_POST, $kind, $_SERVER, at_form_challenge_session_key(false));
+    // Неверный ответ тоже расходует попытку: подпись нельзя перебирать бесплатно.
+    $guard = at_form_guard($_SERVER);
+    if (!$guard['ok']) {
+        http_response_code($guard['status']);
+        if ($guard['retry_after'] > 0) header('Retry-After: ' . $guard['retry_after']);
+        at_form_respond(false, $guard['message'], [], $back, $kind);
+    }
+    if ($challenge['ok']) return;
+    http_response_code($challenge['status']);
+    at_form_respond(false, $challenge['message'], $challenge['errors'], $back, $kind);
 }
 
 /** POST /lead/ — все формы обратной связи. */
@@ -255,6 +334,10 @@ function at_handle_lead(): never
     if (trim((string) ($_POST['website'] ?? '')) !== '') {
         at_form_respond(true, 'Спасибо! Мы получили вашу заявку.', [], $back, $kind);
     }
+    if (!at_form_origin_allowed($_SERVER)) {
+        http_response_code(403);
+        at_form_respond(false, 'Откройте форму на нашем сайте и повторите отправку.', [], $back, $kind);
+    }
     $consent = ['required' => true, 'msg' => 'Нужно согласие на обработку персональных данных'];
     $name = ['required' => true, 'min' => 2, 'max' => 120, 'msg' => 'Укажите имя'];
     $phone = ['required' => true, 'min' => 6, 'max' => 30, 'phone' => true, 'msg' => 'Укажите телефон'];
@@ -267,6 +350,7 @@ function at_handle_lead(): never
             if ($v['errors']) {
                 at_form_respond(false, 'Проверьте выделенные поля', $v['errors'], $back);
             }
+            at_form_admit($back, $kind);
             at_save_request('REQUEST', $v['values']);
             break;
 
@@ -275,6 +359,7 @@ function at_handle_lead(): never
             if ($v['errors']) {
                 at_form_respond(false, 'Проверьте выделенные поля', $v['errors'], $back);
             }
+            at_form_admit($back, $kind);
             at_save_request('CALLBACK', $v['values']);
             $success = 'Спасибо! Мы перезвоним вам в рабочее время.';
             break;
@@ -289,8 +374,10 @@ function at_handle_lead(): never
                 at_form_respond(false, 'Тур не найден', [], $back);
             }
             $d = $v['values'];
-            $d['tour_title'] = $tour['title'];
-            $d['page_url'] = '/tour/' . $tour['slug'] . '/';
+            $context = at_booking_tour_context($tour, (string) ($d['page_url'] ?? ''));
+            if ($context === null) at_form_respond(false, 'Лагерь не найден или недоступен', [], $back);
+            $d = array_replace($d, $context);
+            at_form_admit($back, $kind);
             at_save_request('BOOKING', $d);
             $success = 'Заявка на бронирование отправлена! Менеджер свяжется с вами для подтверждения места.';
             break;
@@ -301,6 +388,7 @@ function at_handle_lead(): never
                 at_form_respond(false, 'Проверьте выделенные поля', $v['errors'], $back);
             }
             $email = mb_strtolower((string) $v['values']['email']);
+            at_form_admit($back, $kind);
             db()->prepare('INSERT INTO subscribers (email, name, is_active) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE name = COALESCE(NULLIF(VALUES(name), ""), name), is_active = 1')
                 ->execute([$email, (string) $v['values']['name']]);
             at_save_request('SUBSCRIBE', ['name' => $v['values']['name'], 'email' => $email]);
@@ -317,6 +405,7 @@ function at_handle_lead(): never
             $d = $v['values'];
             $d['page_url'] = '/agentstvam/';
             $d['payload'] = ['company' => $d['company']];
+            at_form_admit($back, $kind);
             at_save_request('AGENCY', $d);
             $success = 'Спасибо! Мы свяжемся с вами и откроем доступ к агентской базе.';
             break;
@@ -332,6 +421,7 @@ function at_handle_lead(): never
             if ($tourId !== null && at_scalar('SELECT COUNT(*) FROM tours WHERE id = ?', [$tourId]) === 0) {
                 $tourId = null;
             }
+            at_form_admit($back, $kind);
             db()->prepare('INSERT INTO reviews (author, body, rating, source, is_published, tour_id) VALUES (?, ?, ?, "SITE", 0, ?)')
                 ->execute([$d['name'], $d['text'], $d['rating'], $tourId]);
             at_save_request('REVIEW', ['name' => $d['name'], 'message' => $d['text'], 'tour_id' => $tourId, 'page_url' => $d['page_url'] ?? '', 'payload' => ['rating' => $d['rating']]]);

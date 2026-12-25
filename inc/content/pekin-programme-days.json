@@ -1,0 +1,57 @@
+{
+  "sourceImages": [
+    "https://a-deti.ru/upload/iblock/48a/hd251nc77dkgh03ryd53rau8jaimgumj.jpg",
+    "https://a-deti.ru/upload/iblock/6e4/13jrmcvm3nau1g99jzw4cltv03yi2ifg.jpg",
+    "https://a-deti.ru/upload/iblock/508/epmo34th2dka7tkl9dgx283x8nvyx2uw.jpg",
+    "https://a-deti.ru/upload/iblock/314/lv6p250k465h9w3am8hbbe56howfq0ga.png",
+    "https://a-deti.ru/upload/iblock/360/omn8whvbhsi82iltmp3umrr486kzcm3r.jpg",
+    "https://a-deti.ru/upload/iblock/679/ntbbjvst2c4p3dpvs04w4kh2i4rqdxbt.png",
+    "https://a-deti.ru/upload/iblock/5c0/vltr48ncw8eg510olhw7y7akjxmsa96r.png",
+    "https://a-deti.ru/upload/iblock/e47/izz57ljgfcmkyaniqxix04khs5en2wpq.png"
+  ],
+  "days": [
+    {
+      "title": "1 день",
+      "summary": "Прилет\nПерекус в аэропорту\nЗаселение в отель\nПрогулка по району небоскребов CITIC TOWER\nУжин с видом на огни столицы\nВозвращение в отель",
+      "cover": "https://a-deti.ru/upload/iblock/48a/hd251nc77dkgh03ryd53rau8jaimgumj.jpg",
+      "images": [
+        "https://a-deti.ru/upload/iblock/48a/hd251nc77dkgh03ryd53rau8jaimgumj.jpg"
+      ]
+    },
+    {
+      "title": "2 день",
+      "summary": "Завтрак в отеле\nЗоопарк с пандами\nОбед\nЦентр китайской культуры\nОзеро Хоухай\nУжин на Хоухай\nВозвращение в отель",
+      "cover": "https://a-deti.ru/upload/iblock/6e4/13jrmcvm3nau1g99jzw4cltv03yi2ifg.jpg",
+      "images": [
+        "https://a-deti.ru/upload/iblock/6e4/13jrmcvm3nau1g99jzw4cltv03yi2ifg.jpg",
+        "https://a-deti.ru/upload/iblock/508/epmo34th2dka7tkl9dgx283x8nvyx2uw.jpg"
+      ]
+    },
+    {
+      "title": "3 день",
+      "summary": "Завтрак в отеле\nКитайская стена\nОбед\nХрам неба\nУжин — Утка по-пекински\nВозвращение в отель",
+      "cover": "https://a-deti.ru/upload/iblock/314/lv6p250k465h9w3am8hbbe56howfq0ga.png",
+      "images": [
+        "https://a-deti.ru/upload/iblock/314/lv6p250k465h9w3am8hbbe56howfq0ga.png",
+        "https://a-deti.ru/upload/iblock/360/omn8whvbhsi82iltmp3umrr486kzcm3r.jpg"
+      ]
+    },
+    {
+      "title": "4 день",
+      "summary": "Завтрак в отеле\nUniversal Studios\nОбед\nUniversal Studios\nШОПИНГ\nУжин — Футуристичный ресторан Space Lab\nВозвращение в отель",
+      "cover": "https://a-deti.ru/upload/iblock/679/ntbbjvst2c4p3dpvs04w4kh2i4rqdxbt.png",
+      "images": [
+        "https://a-deti.ru/upload/iblock/679/ntbbjvst2c4p3dpvs04w4kh2i4rqdxbt.png"
+      ]
+    },
+    {
+      "title": "5 день",
+      "summary": "Завтрак в отеле\nТяньаньмэнь\nЗапретный город\nОбед\nПрогулка по улице Ванфуцзин\nВозвращение в отель",
+      "cover": "https://a-deti.ru/upload/iblock/5c0/vltr48ncw8eg510olhw7y7akjxmsa96r.png",
+      "images": [
+        "https://a-deti.ru/upload/iblock/5c0/vltr48ncw8eg510olhw7y7akjxmsa96r.png",
+        "https://a-deti.ru/upload/iblock/e47/izz57ljgfcmkyaniqxix04khs5en2wpq.png"
+      ]
+    }
+  ]
+}

@@ -42,3 +42,4 @@ if (PHP_SAPI !== 'cli' && !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'of
     ini_set('session.cookie_secure', '1');
 }
 require_once dirname(__DIR__) . '/init.php';
+require_once __DIR__ . '/seo.php';

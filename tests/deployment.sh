@@ -101,7 +101,7 @@ assert_eq "$(http_status /tour/)" 200
 assert_eq "$(http_status /assets/style.css)" 200
 assert_eq "$(http_status /site-admin)" 200
 grep -q 'Вход в управление сайтом' "$TEMP_DIR/http-body"
-for path in /data/seed.json /inc/init.php /db.php.example /.env /compose.yaml /Dockerfile /ops/common.sh /tests/deployment.sh; do
+for path in /data/seed.json /inc/init.php /db.php.example /.env /compose.yaml /Dockerfile /ops/common.sh /tests/deployment.sh /snapshots/backup.tar.gz.age /backup.tar.gz.age /var/lead-files/test.bin; do
     CODE=$(http_status "$path")
     [[ "$CODE" == 403 || "$CODE" == 404 ]] || { echo "Private file accessible: $path ($CODE)" >&2; exit 1; }
 done
@@ -119,6 +119,21 @@ curl --fail --silent --show-error "$BASE_URL/media.php?id=$MEDIA_ID" > "$TEMP_DI
 EXPECTED_HEX=$(query 'echo db()->query("SELECT HEX(data) FROM media WHERE name=\"integration.bin\"")->fetchColumn();')
 ACTUAL_HEX=$(od -An -v -tx1 "$TEMP_DIR/media.bin" | tr -d ' \n' | tr '[:lower:]' '[:upper:]')
 assert_eq "$ACTUAL_HEX" "$EXPECTED_HEX"
+
+printf 'Checking authenticated streaming capture without source staging\n'
+curl --fail --silent --show-error --cookie "$TEMP_DIR/cookies" --output "$TEMP_DIR/export-page" "$BASE_URL/site-admin?tab=tools"
+EXPORT_CSRF=$(python3 - "$TEMP_DIR/export-page" <<'PY'
+import re,sys
+text=open(sys.argv[1]).read()
+assert 'Скачать полную копию сайта' in text
+print(re.search(r'name="csrf" value="([a-f0-9]+)"',text).group(1))
+PY
+)
+CODE=$(curl --silent --show-error --cookie "$TEMP_DIR/cookies" --data-urlencode action=full_export --data-urlencode csrf=forged --output "$TEMP_DIR/export-refused" --write-out '%{http_code}' "$BASE_URL/site-admin?tab=tools")
+assert_eq "$CODE" 400
+curl --fail --silent --show-error --cookie "$TEMP_DIR/cookies" --data-urlencode action=full_export --data-urlencode "csrf=$EXPORT_CSRF" --output "$TEMP_DIR/capture.tar.gz" "$BASE_URL/site-admin?tab=tools"
+python3 ops/capture-assemble.py "$TEMP_DIR/capture.tar.gz" "$TEMP_DIR/full-snapshot.tar.gz" > "$TEMP_DIR/capture-validation.json"
+assert_eq "$(snapshot)" "$BEFORE" 'Streaming export must not mutate source data'
 
 printf 'Checking reverse proxy configuration, readiness and public forwarding\n'
 compose --profile https run --rm --no-deps -T proxy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -158,7 +173,7 @@ if console migrate; then
     echo 'Migration unexpectedly accepted a future schema version.' >&2; exit 1
 fi
 assert_eq "$(http_status /healthz.php)" 503
-query 'db()->exec("UPDATE atour_settings SET v=\"9\" WHERE k=\"schema_version\"");'
+query 'db()->prepare("UPDATE atour_settings SET v=? WHERE k=\"schema_version\"")->execute([(string)ATOUR_SCHEMA_VERSION]);'
 assert_eq "$(snapshot)" "$BEFORE"
 # An intentionally empty restored catalog is content too; web/CLI must not reseed it.
 query 'db()->exec("DELETE FROM tours");'

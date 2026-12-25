@@ -15,9 +15,12 @@ if (defined('ATOUR_INIT')) {
 }
 define('ATOUR_INIT', 1);
 define('ATOUR_ROOT', dirname(__DIR__));
-define('ATOUR_SCHEMA_VERSION', 9);
+define('ATOUR_SCHEMA_VERSION', 10);
 define('ATOUR_SITE_NAME', 'А-тур');
 define('ATOUR_PLACEHOLDER', '/images/placeholder.svg');
+
+require_once __DIR__ . '/form-guard.php';
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') at_form_challenge_prepare();
 
 /** Онлайн-оплата приостановлена на время проверки подключения платёжного сервиса. */
 function at_payment_enabled(): bool
@@ -448,7 +451,7 @@ function at_redirect(string $to, int $code = 302): never
 function at_transfer_copy(string $text): string
 {
     if (trim($text) === '' || mb_strtolower(trim($text)) === 'приобрести групповой авиабилет') {
-        return 'Организуем централизованный трансфер детей в «Орлёнок», «Артек», лагеря Анапы и Крыма: билеты, сопровождение, питание в дороге.';
+        return 'Организуем централизованный трансфер детей в МДЦ «Артек», ВДЦ «Орлёнок», ВДЦ «Смена», лагеря Анапы и Крыма: билеты, сопровождение, питание в дороге.';
     }
     return str_ireplace(['централизованную доставку','доставку детей'], ['централизованный трансфер','трансфер детей'], $text);
 }
@@ -619,8 +622,8 @@ function at_seed_if_empty(PDO $pdo): void
 
 // --- Запуск -------------------------------------------------------------------
 
-// На отдельном хостинге структуру и исходное наполнение меняет только bin/console.php.
-// Платформенные установки сохраняют прежний порядок автоматического запуска.
+// В самостоятельной установке восстановленную БД изменяет только явная CLI-команда.
+// Обычный запрос не создаёт схему, не загружает seed и не применяет материалы выпуска.
 if (function_exists('db') && getenv('AT_STANDALONE') !== '1') {
     $atourPdo = db();
     at_schema_ensure($atourPdo);
@@ -633,3 +636,21 @@ if (function_exists('db') && getenv('AT_STANDALONE') !== '1') {
 }
 
 require_once __DIR__ . '/repo.php';
+require_once __DIR__ . '/tour-map.php';
+require_once __DIR__ . '/subcamps.php';
+if (function_exists('db') && getenv('AT_STANDALONE') !== '1') at_orlyonok_subcamps_bootstrap(db());
+require_once __DIR__ . '/parents-faq.php';
+require_once __DIR__ . '/parents-map-bootstrap.php';
+if (function_exists('db') && getenv('AT_STANDALONE') !== '1') at_parents_map_bootstrap(db());
+
+require_once __DIR__ . '/komok-spring-photo-repair.php';
+if (function_exists('db') && getenv('AT_STANDALONE') !== '1' && function_exists('sg_project_id') && (int) sg_project_id() === 511) {
+    try { at_komok_spring_photo_repair(db(), 511); }
+    catch (Throwable $error) { error_log('[atour-komok-photo-repair] ' . $error->getMessage()); }
+}
+
+require_once __DIR__ . '/south-china-photo-repair.php';
+if (function_exists('db') && getenv('AT_STANDALONE') !== '1' && function_exists('sg_project_id') && (int) sg_project_id() === 511) {
+    try { at_south_china_photo_repair(db(), 511); }
+    catch (Throwable $error) { error_log('[atour-south-china-photo-repair] ' . $error->getMessage()); }
+}
