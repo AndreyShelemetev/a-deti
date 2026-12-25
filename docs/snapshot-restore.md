@@ -4,7 +4,7 @@
 
 Подтверждён состав: 38 таблиц и 8076 строк, 82 тура, 2893 двоичных файла `media`, 1225 файлов дерева сайта, включая 463 файла `uploads/`. Приватных вложений — 0; это проверенное отсутствие, а не пропуск: `files/var/lead-files/` присутствует и имеет признак полноты. Единый зашифрованный файл занимает около 1,565 ГБ.
 
-**Восстановление фактического снимка проверено: PASS, 25 декабря 2026 года.** Изолированная MariaDB 11.4 восстановила точные значения 38 таблиц и 8076 исходных строк. Проверены SHA-256 всех 2893 `media` через HTTP и байты всех 463 runtime-загрузок. Для 82 основных туров получены ожидаемые 68 ответов `200` и 14 `404` для скрытых; для 85 вложенных лагерей — 37 `200` и 48 `404`. Все 12 вложенных лагерей «Орлёнка» доступны (`200`), URL используют родительский slug. Публичные GET не изменили исходные данные; разрешённое дополнение явной миграции — только `standalone.initialized`. Внешняя сеть и отправка реальных писем были отключены; временные контейнеры, сеть и тома удалены после проверки. Итог зафиксирован в [SOURCE.json](../SOURCE.json); публикация assets имеет отдельный статус.
+**Восстановление фактического снимка проверено: PASS, 25 декабря 2026 года.** Изолированная MariaDB 11.4 восстановила точные значения 38 таблиц и 8076 исходных строк. Проверены SHA-256 всех 2893 `media` через HTTP и байты всех 463 runtime-загрузок. Для 82 основных туров получены ожидаемые 68 ответов `200` и 14 `404` для скрытых; для 85 вложенных лагерей — 37 `200` и 48 `404`. Все 12 вложенных лагерей «Орлёнка» доступны (`200`), URL используют родительский slug. Публичные GET не изменили исходные данные; разрешённое дополнение явной миграции — только `standalone.initialized`. Внешняя сеть и отправка реальных писем были отключены; временные контейнеры, сеть и тома удалены после проверки. Итог зафиксирован в [SOURCE.json](../SOURCE.json); наличие опубликованных assets проверяется в GitHub Release.
 
 Снимок содержит приватные данные: заявки, контакты и учётные записи. В release размещаются только зашифрованные части и их индекс; identity age хранится отдельным файлом вне репозитория и передаётся владельцу отдельно. Используйте уже выданный ключ этого снимка: повторная генерация ключа не даст доступа к существующему архиву. Открытый SQL, расшифрованный tar и identity не добавляются в Git, Docker build context или публичные файлы сайта.
 
@@ -22,7 +22,7 @@ Compose должен подключать постоянные тома `uploads
 mkdir -p "$HOME/a-deti-private/backups" "$HOME/a-deti-private/keys"
 chmod 700 "$HOME/a-deti-private" "$HOME/a-deti-private/backups" "$HOME/a-deti-private/keys"
 python3 ops/download-snapshot.py --release live-backup-20261224 \
-  --output "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age"
+  --output "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age"
 ```
 
 Утилита получает `snapshot-parts.json` **версии 1** из release фиксированного репозитория `AndreyShelemetev/a-deti`. Индекс содержит имя, размер и SHA-256 целого ciphertext-файла, а также упорядоченный список частей с их размерами и SHA-256. Скачивание проверяет каждую часть и собранный файл; конечное имя появляется только после полной проверки. Существующий файл не заменяется. Снимок сохраняется вне Git с правами `600`; временный каталог рядом с ним имеет права `700` и удаляется после завершения или обычной ошибки.
@@ -84,7 +84,7 @@ files/var/lead-files/...    # дополнительный экспорт при
 
 ```bash
 chmod 600 "$HOME/a-deti-private/keys/a-deti-recovery.agekey"
-bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age" \
+bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age" \
   --identity "$HOME/a-deti-private/keys/a-deti-recovery.agekey" --inspect
 ```
 
@@ -98,7 +98,7 @@ bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-live-backup-20
 
 ```bash
 bash ops/setup.sh --local
-bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age" \
+bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age" \
   --identity "$HOME/a-deti-private/keys/a-deti-recovery.agekey"
 docker compose run --rm app php bin/console.php status
 ```

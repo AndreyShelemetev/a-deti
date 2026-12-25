@@ -8,7 +8,7 @@
 
 Реальная база содержит заявки, телефоны, платежи и учётные записи. Её снимок хранится в GitHub Release только в зашифрованном виде: части ciphertext и `snapshot-parts.json` версии 1. Закрытый ключ передаётся отдельно и хранится вне Git/образа/веб-каталога. Исходный `data/seed.json` предназначен для нового сайта; восстановление использует актуальный SQL из зашифрованной копии.
 
-Снимок от **24 декабря 2026 года, 11:28:36 UTC** собран и зашифрован: 38 таблиц, 8076 строк, 82 тура, 2893 файла `media`, 1225 файлов сайта и 463 публичные загрузки. Нулевое число приватных вложений подтверждено. Размер ciphertext — около 1,565 ГБ. **Проверка восстановления фактического снимка пройдена 25 декабря 2026 года**: SQL, все `media` и runtime-загрузки совпали; 82 основных и 85 вложенных адресов проверены с учётом публикации/скрытия. Изолированная проверка не обращалась к исходному серверу и не отправляла почту. Состояние публикации release assets указано отдельно в [SOURCE.json](../SOURCE.json).
+Снимок от **24 декабря 2026 года, 11:28:36 UTC** собран и зашифрован: 38 таблиц, 8076 строк, 82 тура, 2893 файла `media`, 1225 файлов сайта и 463 публичные загрузки. Нулевое число приватных вложений подтверждено. Размер ciphertext — около 1,565 ГБ. **Проверка восстановления фактического снимка пройдена 25 декабря 2026 года**: SQL, все `media` и runtime-загрузки совпали; 82 основных и 85 вложенных адресов проверены с учётом публикации/скрытия. Изолированная проверка не обращалась к исходному серверу и не отправляла почту. Результаты проверки указаны в [SOURCE.json](../SOURCE.json); готовность публикации assets отражается в GitHub Release.
 
 ## Локальная проверка
 
@@ -40,17 +40,17 @@ git checkout live-backup-20261224
 mkdir -p "$HOME/a-deti-private/backups" "$HOME/a-deti-private/keys"
 chmod 700 "$HOME/a-deti-private" "$HOME/a-deti-private/backups" "$HOME/a-deti-private/keys"
 python3 ops/download-snapshot.py --release live-backup-20261224 \
-  --output "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age"
+  --output "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age"
 ```
 
 Утилита скачивает части из фиксированного репозитория, проверяет их размер/SHA-256 и сохраняет один проверенный зашифрованный файл с правами `600`. Ключ для скачивания не нужен. Скопируйте уже выданный identity age в `$HOME/a-deti-private/keys/a-deti-recovery.agekey`; новый ключ не создавайте.
 
 ```bash
 chmod 600 "$HOME/a-deti-private/keys/a-deti-recovery.agekey"
-bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age" \
+bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age" \
   --identity "$HOME/a-deti-private/keys/a-deti-recovery.agekey" --inspect
 bash ops/setup.sh --site example.org --email admin@example.org
-bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age" \
+bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age" \
   --identity "$HOME/a-deti-private/keys/a-deti-recovery.agekey"
 docker compose run --rm app php bin/console.php status
 curl --fail http://127.0.0.1:8080/healthz.php

@@ -23,7 +23,7 @@
 
 Размер единого зашифрованного файла — около **1,565 ГБ**. Для скачивания он разделён на release assets с индексом `snapshot-parts.json` версии 1. Утилита ниже собирает один файл и проверяет размер/SHA-256 каждой части и всего снимка. SQL, контакты, пароли и закрытый ключ в открытом Git отсутствуют.
 
-**Восстановление фактического снимка проверено: PASS, 25 декабря 2026 года.** В изолированной MariaDB сопоставлены все 38 таблиц и 8076 исходных строк, SHA-256 всех 2893 файлов `media` и точные байты 463 загрузок. Проверены 82 основных и 85 вложенных адресов с учётом публикации/скрытия, включая все 12 лагерей «Орлёнка». Публичные GET не меняли базу. Явная миграция добавила только служебную отметку самостоятельной установки. Реальная почта не отправлялась. [Сводка проверки](docs/verification-live-backup-20261224.md); отдельный статус публикации assets — в [SOURCE.json](SOURCE.json).
+**Восстановление фактического снимка проверено: PASS, 25 декабря 2026 года.** В изолированной MariaDB сопоставлены все 38 таблиц и 8076 исходных строк, SHA-256 всех 2893 файлов `media` и точные байты 463 загрузок. Проверены 82 основных и 85 вложенных адресов с учётом публикации/скрытия, включая все 12 лагерей «Орлёнка». Публичные GET не меняли базу. Явная миграция добавила только служебную отметку самостоятельной установки. Реальная почта не отправлялась. [Сводка проверки](docs/verification-live-backup-20261224.md); проверенный состав снимка — в [SOURCE.json](SOURCE.json). Готовность публикации assets отражается в GitHub Release.
 
 ## Развёртывание
 
@@ -38,17 +38,17 @@ git checkout live-backup-20261224
 mkdir -p "$HOME/a-deti-private/backups" "$HOME/a-deti-private/keys"
 chmod 700 "$HOME/a-deti-private" "$HOME/a-deti-private/backups" "$HOME/a-deti-private/keys"
 python3 ops/download-snapshot.py --release live-backup-20261224 \
-  --output "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age"
+  --output "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age"
 ```
 
 Полученный отдельно ключ разместите в `$HOME/a-deti-private/keys/a-deti-recovery.agekey`, затем:
 
 ```bash
 chmod 600 "$HOME/a-deti-private/keys/a-deti-recovery.agekey"
-bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age" \
+bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age" \
   --identity "$HOME/a-deti-private/keys/a-deti-recovery.agekey" --inspect
 bash ops/setup.sh --local
-bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-live-backup-20261224.tar.gz.age" \
+bash ops/snapshot-restore.sh "$HOME/a-deti-private/backups/a-deti-full-20261224.tar.gz.age" \
   --identity "$HOME/a-deti-private/keys/a-deti-recovery.agekey"
 docker compose run --rm app php bin/console.php status
 ```
